@@ -5,12 +5,17 @@
 
 ## Current version
 
+v0.22.20:
+- Changed ratings from a 0-100 notation to a 10 half stars plus favorite 
+- Updated libgme to 0.6.6
+- Updated OpenMPT to 0.9.0-pre.13 r26075
+- Updated ImGui to 1.93.1
+- Bug fixes
+
 v0.22.19:
 - Updated ASAP to 8.0.1
 - Updated FluidSynth to 2.6.3
 - Updated libtfmxaudiodecoder to 1.0.17
-- Updated OpenMPT to 0.9.0-pre.13 r26028
-- Bug fixes
 
 v0.22.18:
 - Updated AtariAudio to 1.31
@@ -37,7 +42,6 @@ v0.22.16:
 - Removed TFMX
 - Updated libxmp to 4.7.4
 - Updated V2 to V2 Redux
-- Updated ImGui to 1.93.0
 - Updated libcurl to 8.23.0
 
 v0.22.15:
@@ -98,7 +102,7 @@ v0.22.0:
 - [0.22.8] libtfmxaudiodecoder to 1.0.14
 - [0.22.16] libvgm to r633
 - [0.22.13] libxmp to 4.7.3
-- [0.22.16] OpenMPT to 0.9.0-pre.13 r25800
+- [0.22.19] OpenMPT to 0.9.0-pre.13 r26028
 - [0.21.9] Opus to 1.6.1
 - [0.17.3] ProTrekkr to 2.8.2
 - [0.21.9] SunVox to 2.1.4
@@ -110,7 +114,7 @@ v0.22.0:
 - [0.21.9] dr_mp3 to 0.7.3
 - [0.22.0] dr_wav to 0.14.5
 - [0.21.9] FFTW 3.3.10
-- [0.22.9] ImGui to 1.92.9b
+- [0.22.16] ImGui to 1.93.0
 - [0.22.16] libarchive to 3.8.10
 - [0.22.12] libcurl to 8.22.0
 - [0.21.9] libxml2 to 2.15.1

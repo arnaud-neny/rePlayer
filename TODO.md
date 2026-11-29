@@ -41,6 +41,7 @@
 - https://zxtunes.com importer?
 - https://ocremix.org importer?
 - https://downloads.khinsider.com importer?
+- https://www.snesmusic.org importer?
 - investigate the use of a tree for the songs (where subsongs are leaves), and then add a song playing all its subsongs in a single player
 - check WebAudio chiptune stuff for more players: https://bitbucket.org/wothke/workspace/projects/WCS
 - check NostalgicPlayer for more players: https://github.com/neumatho/NostalgicPlayer

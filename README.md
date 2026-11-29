@@ -53,7 +53,7 @@ With the third tab, you can browse the online repositories where the song are im
 7. Search filter: type text their and it will filter your songs list.
 8. Filter buttons: you can add (remove or move) more filter bars to help you refine you research with different criteria.
 9. Song list.
-10. Rating button: the rating you set to your song, from N/A (not available aka not set) and 0 to 100%.
+10. Rating button: the rating you set to your song, from ----- (not available aka not set) and 0 to 10 half-stars plus a favorite <3.
 11. End of playback button: to define the type end you want in your song. U means undefined (the player will detect it when it will reach the end of the song); F to fade out at the end, L to loop the song once.
 
 Double click on a song will try to play it. If you already have a song playing from the playlist, you are not going to loose its tracking: this song is "shelved" and will resume at the end of the other song or if you go to the next one.  
