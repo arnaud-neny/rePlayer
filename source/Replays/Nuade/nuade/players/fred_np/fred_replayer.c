@@ -443,7 +443,7 @@ static uint8_t do_new_line(FredModule* m, int chan_idx) {
 
     // For channels that does not contain any notes, mark them as done immediately
     if (!m->has_notes[m->current_song * 4 + chanInfo->chan_num])
-        m->end_reached[chanInfo->chan_num] = true;
+        m->end_reached_mask |= 1 << chanInfo->chan_num;
 
     // Get the current track position
     uint16_t track_pos = chanInfo->track_position;
@@ -599,7 +599,7 @@ static uint8_t do_new_line(FredModule* m, int chan_idx) {
                     // A position list that never reaches a track leaves the channel silent.
                     if (steps >= FRED_POSITION_STEP_LIMIT || chanInfo->position >= FRED_POSITION_COUNT) {
                         chanInfo->track_duration = 0xffff;
-                        m->end_reached[chanInfo->chan_num] = true;
+                        m->end_reached_mask |= 1 << chanInfo->chan_num;
                         mix_mute(mc);
                         return 1;
                     }
@@ -610,7 +610,7 @@ static uint8_t do_new_line(FredModule* m, int chan_idx) {
                         m->current_tempo = m->start_tempos[m->current_song];
 
                         // Tell that the channel has ended
-                        m->end_reached[chanInfo->chan_num] = true;
+                        m->end_reached_mask |= 1 << chanInfo->chan_num;
                         continue;
                     }
 
@@ -621,7 +621,7 @@ static uint8_t do_new_line(FredModule* m, int chan_idx) {
 
                         // Do we jump back in the song
                         if (chanInfo->position < old_position)
-                            m->end_reached[chanInfo->chan_num] = true;
+                            m->end_reached_mask |= 1 << chanInfo->chan_num;
 
                         continue;
                     }
@@ -699,15 +699,9 @@ static void play_tick(FredModule* m) {
 //             m->end_reached[i] = false;
 //         }
 //     }
-    int reached_count = 0;
-    for (int i = 0; i < 4; i++) {
-        if (m->end_reached[i])
-            reached_count++;
-    }
-    if (reached_count == 4) {
-        for (int i = 0; i < 4; i++)
-            m->end_reached[i] = false;
+    if (m->end_reached_mask == 0xf) {
         m->loop_count++;
+        m->end_reached_mask = 0;
     }
     // rePlayer end
 }
@@ -722,9 +716,9 @@ static void initialize_sound(FredModule* m, int song_number) {
     m->current_song = song_number;
     m->current_tempo = m->start_tempos[song_number];
     m->loop_count = 0;
+    m->end_reached_mask = 0;
 
     for (int i = 0; i < 4; i++) {
-        m->end_reached[i] = false;
         m->last_note[i] = -1;
         m->last_instrument[i] = -1;
 

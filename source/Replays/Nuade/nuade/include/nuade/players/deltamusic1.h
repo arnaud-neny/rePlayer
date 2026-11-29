@@ -178,7 +178,7 @@ struct Dm1Module {
     Dm1ChannelInfo channels[4];
 
     uint32_t loop_count; // ticks in which a track passed its end
-    bool end_reached[4]; // per-channel end detection
+    uint8_t end_reached_mask; // per-channel end detection // rePlayer
 };
 
 // True when the data is a DeltaMusic 1 module: the "ALL " mark and part lengths that fit the file.

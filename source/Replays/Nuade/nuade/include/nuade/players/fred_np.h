@@ -155,7 +155,7 @@ struct FredModule {
     FredMixChannel mix_channels[4];
 
     uint32_t loop_count; // times a voice ran off the end of its position list
-    bool end_reached[4]; // per-channel end detection
+    uint8_t end_reached_mask; // per-channel end detection
 
     int last_note[4];       // the note each channel last started, -1 if none
     int last_instrument[4]; // its instrument number, -1 if none
