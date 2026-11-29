@@ -212,6 +212,9 @@
     <ClInclude Include="gme\gme\Hes_Apu_Adpcm.h">
       <Filter>Source Files\gme</Filter>
     </ClInclude>
+    <ClInclude Include="gme\gme\Sp2_Emu.h">
+      <Filter>Source Files\gme</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ReplayGME.cpp">
@@ -371,6 +374,9 @@
       <Filter>Source Files\gme\ext</Filter>
     </ClCompile>
     <ClCompile Include="gme\gme\Hes_Apu_Adpcm.cpp">
+      <Filter>Source Files\gme</Filter>
+    </ClCompile>
+    <ClCompile Include="gme\gme\Sp2_Emu.cpp">
       <Filter>Source Files\gme</Filter>
     </ClCompile>
   </ItemGroup>

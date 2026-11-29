@@ -31,7 +31,19 @@ using std::max;
 
 Ay_Emu::Ay_Emu()
 {
-	beeper_output = 0;
+	memset(&file, 0, sizeof(file_t));
+	memset(&mem, 0, sizeof(mem));
+
+	play_period = 0;
+	next_play = 0;
+	beeper_output = NULL;
+	beeper_delta = 0;
+	last_beeper = 0;
+	apu_addr = 0;
+	cpc_latch = 0;
+	spectrum_mode = false;
+	cpc_mode = false;
+
 	set_type( gme_ay_type );
 
 	static const char* const names [osc_count] = {
@@ -54,7 +66,9 @@ static byte const* get_data( Ay_Emu::file_t const& file, byte const* ptr, int mi
 {
 	long pos = ptr - (byte const*) file.header;
 	long file_size = file.end - (byte const*) file.header;
-	assert( (unsigned long) pos <= (unsigned long) file_size - 2 );
+	// assert( (unsigned long) pos <= (unsigned long) file_size - 2 );
+	if ( (unsigned long) pos > (unsigned long) file_size - 2 )
+		return 0; // Don't read farther than buffer allows
 	int offset = (int16_t) get_be16( ptr );
 	if ( !offset || uint32_t (pos + offset) > uint32_t (file_size - min_size) )
 		return 0;
@@ -208,7 +222,14 @@ blargg_err_t Ay_Emu::start_track_( int track )
 			len = 0x10000 - addr;
 		}
 		check( len );
+
 		byte const* in = get_data( file, blocks, 0 ); blocks += 2;
+		if ( !in )
+		{
+			set_warning( "Missing file data" );
+			break;
+		}
+
 		if ( len > uint32_t (file.end - in) )
 		{
 			set_warning( "Missing file data" );
@@ -279,7 +300,7 @@ blargg_err_t Ay_Emu::start_track_( int track )
 
 // Emulation
 
-void Ay_Emu::cpu_out_misc( cpu_time_t time, unsigned addr, int data )
+void Ay_Emu::cpu_out_misc( cpu_time_t time, uint16_t addr, int data )
 {
 	if ( !cpc_mode )
 	{
@@ -332,7 +353,7 @@ enable_cpc:
 	}
 }
 
-void ay_cpu_out( Ay_Cpu* cpu, cpu_time_t time, unsigned addr, int data )
+void ay_cpu_out( Ay_Cpu* cpu, cpu_time_t time, uint16_t addr, int data )
 {
 	Ay_Emu& emu = STATIC_CAST(Ay_Emu&,*cpu);
 

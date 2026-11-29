@@ -1031,3 +1031,4 @@ EXTENSION(ish)          // VGMStream
 EXTENSION(nxms)         // VGMStream
 EXTENSION(opusnsw)      // VGMStream
 EXTENSION(ste)          // VGMStream
+EXTENSION(sp2)          // GME

@@ -1,16 +1,30 @@
 # Game_Music_Emu Change Log
 
+# 0.6.6:
+## Most importand changes
+* Fixed crashes when playing some AY files that attempts to trigger address writes before its initialisation.
+* Fixed a crash when attempting to play too short AY files.
+* Fixed crashes when playing some GBS files that cause the negative time value.
+* Fixed a crash when playing a VGM file with the PSG clock lower than allowed.
+* Fixed a crash when playing an SPC file where program may request out-of-range sample offset.
+* Added bound check for VGM commands to avoid reading anything after end of the stream.
+* Fixed a crash on attempt to mute NSF voices indexes more than 16.
+* Added support for SP2 format contributed by @gnaghi (https://github.com/libgme/game-music-emu/pull/152).
+* Implemented the Famicom Disk System bank switching and RAM area support, contributed by @drfiemost (https://github.com/libgme/game-music-emu/pull/134).
+* Improved the work of the KSS support contributed by @drfiemost (https://github.com/libgme/game-music-emu/pull/143).
+* Added conversion of UCS-2 metadata strings into UTF-8 format, contributed by @drfiemost (https://github.com/libgme/game-music-emu/pull/145).
+
 # 0.6.5:
 ## Most importand changes
 * Removed CPP demo as it uses private API.
 * Reworked demos so they no longer use private API.
-* Implemented some undocumented OPcodes for NES CPU (Thanks to @drfliemost for the contribution) (#86)
+* Implemented some undocumented OPcodes for NES CPU (Thanks to @drfiemost for the contribution) (#86)
 * Fixed several compile warnings.
-* The fade length is now passed to the track info for SPC files. (Thanks to @myQwill for the contribution)
+* The fade length is now passed to the track info for SPC files. (Thanks to @myQwil for the contribution)
 * The C++ runtime library is now properly exported. (Thanks to @robUx4 for the contribution)
 * Fixed several crashes and security vulnerabilities reported by people.
-* The YM2413 chip emulator has been updated to the version v1.5.9. (Thanks to @drfliemost for the contribution)
-* Added ADPCM support for the HES emulator, backported from Kode54's fork. (Thanks to @drfliemost for the contribution)
+* The YM2413 chip emulator has been updated to the version v1.5.9. (Thanks to @drfiemost for the contribution)
+* Added ADPCM support for the HES emulator, backported from Kode54's fork. (Thanks to @drfiemost for the contribution)
 
 **Full Changelog**: https://github.com/libgme/game-music-emu/compare/0.6.4...0.6.5
 

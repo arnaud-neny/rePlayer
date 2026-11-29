@@ -57,6 +57,9 @@ gme_type_t const* gme_type_list( void )
 	#ifdef USE_GME_SAP
 	            gme_sap_type,
 	#endif
+	#ifdef USE_GME_SP2
+	            gme_sp2_type,
+	#endif
 	#ifdef USE_GME_SPC
 	            gme_spc_type,
 	#endif
@@ -81,6 +84,7 @@ const char* gme_identify_header( void const* header )
 		case BLARGG_4CHAR('H','E','S','M'):  return "HES";
 		case BLARGG_4CHAR('K','S','C','C'):
 		case BLARGG_4CHAR('K','S','S','X'):  return "KSS";
+		case BLARGG_4CHAR('K','S','P','C'):  return "SP2";
 		case BLARGG_4CHAR('N','E','S','M'):  return "NSF";
 		case BLARGG_4CHAR('N','S','F','E'):  return "NSFE";
 		case BLARGG_4CHAR('S','A','P',0x0D): return "SAP";
@@ -326,7 +330,6 @@ gme_err_t gme_track_info( Music_Emu const* me, gme_info_t** out, int track )
 	COPY( loop_length );
 	COPY( fade_length );
 
-	info->i5  = -1;
 	info->i6  = -1;
 	info->i7  = -1;
 	info->i8  = -1;
@@ -337,6 +340,8 @@ gme_err_t gme_track_info( Music_Emu const* me, gme_info_t** out, int track )
 	info->i13 = -1;
 	info->i14 = -1;
 	info->i15 = -1;
+
+	COPY( isUtf8 );
 
 	info->s7  = "";
 	info->s8  = "";

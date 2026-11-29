@@ -240,6 +240,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="gme\gme\Sms_Apu.h" />
     <ClInclude Include="gme\gme\Sms_Oscs.h" />
     <ClInclude Include="gme\gme\Snes_Spc.h" />
+    <ClInclude Include="gme\gme\Sp2_Emu.h" />
     <ClInclude Include="gme\gme\Spc_Cpu.h" />
     <ClInclude Include="gme\gme\Spc_Dsp.h" />
     <ClInclude Include="gme\gme\Spc_Emu.h" />
@@ -296,6 +297,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClCompile Include="gme\gme\Sap_Emu.cpp" />
     <ClCompile Include="gme\gme\Sms_Apu.cpp" />
     <ClCompile Include="gme\gme\Snes_Spc.cpp" />
+    <ClCompile Include="gme\gme\Sp2_Emu.cpp" />
     <ClCompile Include="gme\gme\Spc_Cpu.cpp" />
     <ClCompile Include="gme\gme\Spc_Dsp.cpp" />
     <ClCompile Include="gme\gme\Spc_Emu.cpp" />

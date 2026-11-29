@@ -14,13 +14,13 @@
 
 namespace rePlayer
 {
-    static_assert(GME_VERSION == 0x000605);
-    #define GME_VERSION_STRING "0.6.5"
+    static_assert(GME_VERSION == 0x000606);
+    #define GME_VERSION_STRING "0.6.6"
 
     ReplayPlugin g_replayPlugin = {
         .replayId = eReplay::GME,
         .name = "Game-Music-Emu",
-        .extensions = "ay;gbs;gym;hes;kss;nsf;nsfe;sap;spc;vgm;vgz",
+        .extensions = "ay;gbs;gym;hes;kss;nsf;nsfe;sap;sp2;spc;vgm;vgz",
         .about = "Game-Music-Emu " GME_VERSION_STRING "\nShay Green, Vitaly Novichkov & Michael Pyne",
         .settings = "Game-Music-Emu " GME_VERSION_STRING,
         .init = ReplayGME::Init,
