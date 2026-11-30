@@ -86,12 +86,13 @@ namespace rePlayer
             static NuadeIoReadResult read_url_to_memory(Loader* self, const char* url);
             static void free_url_to_memory(Loader* self, void* memory);
 
+            NuadeIo io;
             SmartPtr<io::Stream> stream;
             Array<std::string> subsongNames;
         };
 
     private:
-        ReplayNuade(NuadeSong* song1, NuadeSong* song2, const char* extension, Loader&& loader);
+        ReplayNuade(NuadeSong* song1, NuadeSong* song2, const char* extension, Loader* loader);
 
         void PreparePatterns();
 
@@ -104,7 +105,7 @@ namespace rePlayer
         uint64_t m_currentDuration = 0;
         float* m_panning;
 
-        Loader m_loader;
+        Loader* m_loader;
         uint32_t m_lastSubsongIndex = 0;
 
         Properties m_properties;

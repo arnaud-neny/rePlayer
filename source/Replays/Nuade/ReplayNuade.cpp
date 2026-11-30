@@ -203,9 +203,15 @@ namespace rePlayer
         auto data = stream->Read();
 
         SmartPtr<io::Stream> tempStream;
-        Loader loader = {
+        Loader* loader = new Loader{
+            .io = {
+                .exists = gCast<decltype(NuadeIo::exists)>(Loader::exists),
+                .read_url_to_memory = gCast<decltype(NuadeIo::read_url_to_memory)>(Loader::read_url_to_memory),
+                .free_url_to_memory = gCast<decltype(NuadeIo::free_url_to_memory)>(Loader::free_url_to_memory),
+            },
             .stream = stream
         };
+        loader->io.private_data = pCast<NuadeIoPrivate>(loader);
 
         // Sonix package (multiple songs)
         std::string filename = stream->GetName();
@@ -218,23 +224,16 @@ namespace rePlayer
                 if (strstr(name.c_str(), ".smus") == (name.c_str() + name.size() - 5))
                 {
                     entryName.resize(entryName.size() - 5);
-                    loader.subsongNames.Add(entryName);
+                    loader->subsongNames.Add(entryName);
                 }
             }
-            if (loader.subsongNames.IsNotEmpty())
+            if (loader->subsongNames.IsNotEmpty())
             {
-                filename = loader.subsongNames[0] + ".smus";
+                filename = loader->subsongNames[0] + ".smus";
                 tempStream = stream->Open(filename);
                 data = tempStream->Read();
             }
         }
-
-        NuadeIo nuadeIO = {
-            .private_data = pCast<NuadeIoPrivate>(&loader),
-            .exists = gCast<decltype(NuadeIo::exists)>(loader.exists),
-            .read_url_to_memory = gCast<decltype(NuadeIo::read_url_to_memory)>(loader.read_url_to_memory),
-            .free_url_to_memory = gCast<decltype(NuadeIo::free_url_to_memory)>(loader.free_url_to_memory)
-        };
 
         const NuadePlayer* nuadePlayer = nullptr;
         if (auto* settings = metadata.Find<Settings>(); settings && settings->overridePlayer)
@@ -253,14 +252,15 @@ namespace rePlayer
             .path = filename.c_str(),
             .data = data.Items(),
             .size  = data.NumItems(),
-            .io = &nuadeIO,
+            .io = &loader->io,
             .player = nuadePlayer
         };
+        assert(pCast<void>(loader) == pCast<void>(&loader->io));
 
         if (auto res = nuade_open_ex(&nuadeParams); res.song)
         {
             std::string extension;
-            if (loader.subsongNames.IsEmpty())
+            if (loader->subsongNames.IsEmpty())
             {
                 auto* player = nuade_player(res.song);
                 if (auto* tool = nuade_meta(res.song, NUADE_META_TOOL))
@@ -292,10 +292,11 @@ namespace rePlayer
             }
             else
                 extension = "smus";
-            auto* replay = new ReplayNuade(res.song, nuade_open_ex(&nuadeParams).song, extension.c_str(), std::move(loader));
+            auto* replay = new ReplayNuade(res.song, nuade_open_ex(&nuadeParams).song, extension.c_str(), loader);
             replay->BuildDurations(metadata);
             return replay;
         }
+        delete loader;
         return nullptr;
     }
 
@@ -400,14 +401,15 @@ namespace rePlayer
         nuade_close(m_songs[0]);
         nuade_close(m_songs[1]);
         delete[] m_panning;
+        delete m_loader;
     }
 
-    ReplayNuade::ReplayNuade(NuadeSong* song1, NuadeSong* song2, const char* extension, Loader&& loader)
+    ReplayNuade::ReplayNuade(NuadeSong* song1, NuadeSong* song2, const char* extension, Loader* loader)
         : Replay(extension, eReplay::Nuade)
         , m_surround(kSampleRate)
         , m_songs{ song1, song2 }
         , m_panning(new float[nuade_info(m_songs[0])->voice_count])
-        , m_loader(loader.subsongNames.IsNotEmpty() ? std::move(loader) : Loader())
+        , m_loader(loader)
     {
         nuade_pan(m_songs[0], m_panning, nullptr);
     }
@@ -453,7 +455,7 @@ namespace rePlayer
     void ReplayNuade::ResetPlayback()
     {
         auto subsongIndex = m_subsongIndex;
-        if (m_loader.subsongNames.IsNotEmpty())
+        if (m_loader->subsongNames.IsNotEmpty())
         {
             if (m_lastSubsongIndex != subsongIndex)
             {
@@ -461,15 +463,8 @@ namespace rePlayer
                 nuade_close(m_songs[0]);
                 nuade_close(m_songs[1]);
 
-                NuadeIo nuadeIO = {
-                    .private_data = pCast<NuadeIoPrivate>(&m_loader),
-                    .exists = gCast<decltype(NuadeIo::exists)>(m_loader.exists),
-                    .read_url_to_memory = gCast<decltype(NuadeIo::read_url_to_memory)>(m_loader.read_url_to_memory),
-                    .free_url_to_memory = gCast<decltype(NuadeIo::free_url_to_memory)>(m_loader.free_url_to_memory)
-                };
-
                 SmartPtr<io::Stream> stream;
-                for (stream = m_loader.stream; stream; stream = stream->Next())
+                for (stream = m_loader->stream; stream; stream = stream->Next())
                 {
                     std::string entryName = stream->GetName();
                     auto name = ToLower(entryName);
@@ -482,12 +477,12 @@ namespace rePlayer
                 }
                 auto data = stream->Read();
 
-                std::string filename = m_loader.subsongNames[subsongIndex] + ".smus";
+                std::string filename = m_loader->subsongNames[subsongIndex] + ".smus";
                 NuadeOpenParams nuadeParams = {
                     .path = filename.c_str(),
                     .data = data.Items(),
                     .size = data.NumItems(),
-                    .io = &nuadeIO,
+                    .io = &m_loader->io,
                     .player = nullptr
                 };
 
@@ -576,16 +571,16 @@ namespace rePlayer
 
     uint32_t ReplayNuade::GetNumSubsongs() const
     {
-        if (m_loader.subsongNames.IsNotEmpty())
-            return m_loader.subsongNames.NumItems();
+        if (m_loader->subsongNames.IsNotEmpty())
+            return m_loader->subsongNames.NumItems();
         return nuade_info(m_songs[0])->subsong_count;
     }
 
     std::string ReplayNuade::GetSubsongTitle() const
     {
-        if (m_loader.subsongNames.IsEmpty())
+        if (m_loader->subsongNames.IsEmpty())
             return {};
-        return m_loader.subsongNames[m_subsongIndex];
+        return m_loader->subsongNames[m_subsongIndex];
     }
     std::string ReplayNuade::GetExtraInfo() const
     {
