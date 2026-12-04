@@ -8,6 +8,8 @@
 
 namespace rePlayer
 {
+    class ReplayGainScanner;
+
     class Player : public RefCounted
     {
         friend class SmartPtr<Player>;
@@ -105,6 +107,8 @@ namespace rePlayer
         MusicID m_id;
         SmartPtr<SongSheet> m_song;
         Replay* m_replay;
+
+        ReplayGainScanner* m_rgScanner = nullptr;
 
         Wave* m_wave = nullptr;
 

@@ -479,8 +479,12 @@ namespace rePlayer
         std::atomic_ref(m_isWaiting).store(false);
         std::atomic_ref(m_isRunning).store(false);
         m_semaphore.Signal();
+        if (m_rgScanner)
+            m_rgScanner->Cancel();
         while (!std::atomic_ref(m_isJobDone).load())
-            thread::Sleep(0);
+			    thread::Sleep(0);
+        if (m_rgScanner)
+            delete m_rgScanner;
 
         if (m_wave->outHandle)
             waveOutClose(m_wave->outHandle);
@@ -548,6 +552,12 @@ namespace rePlayer
 
             if (!m_replay->IsStreaming())
             {
+                if (ms_isReplayGainChecked || (ms_isReplayGainEnabled && !m_song->subsongs[m_id.subsongId.index].replayGain.IsValid()))
+				{
+					m_rgScanner = new ReplayGainScanner();
+                    m_rgScanner->Enqueue(m_id);
+                }
+
                 Core::AddJob([This = SmartPtr<Player>(this), clonedStream = stream->Clone()]()
                 {
                     // read stream tags if there is any
@@ -636,12 +646,10 @@ namespace rePlayer
                         });
                     }
 
-                    auto isValid = This->m_song->subsongs[This->m_id.subsongId.index].replayGain.IsValid();
-                    if (ms_isReplayGainChecked || (ms_isReplayGainEnabled && !isValid))
+                    if (This->m_rgScanner)
                     {
-                        ReplayGainScanner rg;
-                        rg.Enqueue(This->m_id);
-                        rg.Update();
+                        auto isValid = This->m_song->subsongs[This->m_id.subsongId.index].replayGain.IsValid();
+                        This->m_rgScanner->Update();
                         if (This->m_status != Status::Playing && !isValid)
                             This->Scale(This->m_numSamples, 0);
                     }
