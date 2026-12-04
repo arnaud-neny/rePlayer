@@ -725,14 +725,19 @@ namespace rePlayer
 
     Replay::Patterns ReplayNuade::UpdatePatterns(uint32_t numSamples, uint32_t numLines, uint32_t charWidth, uint32_t spaceWidth, Patterns::Flags flags)
     {
-            while (numSamples)
-            {
-                float output[1024 * 2];
-                auto res = nuade_render(m_songs[1], output, nullptr, Min(numSamples, 1024u));
-                numSamples -= res.frames;
-                if (res.flags & NuadeTick_Ended)
-                    break;
-            }
+        uint32_t lastFrames = 0xffFFffFF;
+        while (numSamples)
+        {
+            float output[1024 * 2];
+            auto res = nuade_render(m_songs[1], output, nullptr, Min(numSamples, 1024u));
+            // are we in an infinite loop?
+            if (res.frames == 0 && lastFrames == 0)
+                break;
+            lastFrames = res.frames;
+            numSamples -= res.frames;
+            if (res.flags & NuadeTick_Ended)
+                break;
+        }
 
         if (m_patterns.trackerInfo.channels == 0 || (!ms_patterns && !(flags & Patterns::kEnablePatterns))) // kEnablePatterns has priority over internal flag
             return {};
