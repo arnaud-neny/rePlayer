@@ -220,6 +220,12 @@ bool TFMXDecoder::init(void *data, udword length, int songNumber) {
     if (offsets.trackTable >= input.bufLen || offsets.patterns >= input.bufLen || offsets.macros >= input.bufLen) {
         return false;
     }
+    // Since file corruption can basically damage the TFMX data anywhere
+    // not much is gained if applying out-of-bounds checks to all sorts of
+    // offsets (such as patterns, macros). The offsets could still be
+    // damaged. Just like arbitrary bytes/bits could be affected.
+    // Detecting arbitrary damage is impossible with a file format that
+    // doesn't feature checksums.
     
     offsets.sampleData = h+input.mdatSize;
     offsets.silence = offsets.sampleData;

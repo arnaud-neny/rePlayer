@@ -493,7 +493,7 @@ void DNSDecoder::processPattern(Track& tr) {
         triggerVoiceKeyUp(tr);
         return;
     }
-    // TODO
+
     // Pattern value is a note command.
     if ( tr.keyDown ) {
         if ( !variant.ptc ) {       // only PTC doesn't do this here

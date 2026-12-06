@@ -35,7 +35,7 @@
  * only support filtering/sorting by file name extension.
  */
 
-#define TFMXAUDIODECODER_VERSION 10017
+#define TFMXAUDIODECODER_VERSION 10018
 
 #ifdef __cplusplus
 extern "C" {

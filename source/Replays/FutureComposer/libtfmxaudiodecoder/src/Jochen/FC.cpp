@@ -33,6 +33,10 @@ bool HippelDecoder::FC_init(int songNumber) {
     stats.voices = 4;
     stats.songs = 1;
 
+    // Vector that holds the valid song numbers.
+    vSongs.clear();
+    vSongs.push_back(0);
+
     // Although this is a constant for most of the formats, some define
     // it within the header, and we assign this here since some of the
     // support functions use it.

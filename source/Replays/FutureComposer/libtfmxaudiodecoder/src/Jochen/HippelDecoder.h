@@ -129,7 +129,7 @@ class HippelDecoder : public Decoder {
     static const uword PROBE_SIZE = TFMX_PROBE_SIZE;
 
     static const int VOICES_MAX = 8;
-    PaulaVoice dummyVoices[VOICES_MAX];  // TODO use ptrs?
+    PaulaVoice dummyVoices[VOICES_MAX];
     
     static const int RECURSE_LIMIT = 16;  // way more than needed
 
@@ -139,7 +139,7 @@ class HippelDecoder : public Decoder {
     std::vector<ubyte> vSongs;
     udword songPosCurrent;
 
-    Analyze *analyze;  // TODO
+    Analyze *analyze;
 
     // This array will be moved behind the input file.
     // Therefore we allocate additional sizeof(..) bytes during init.
@@ -181,13 +181,13 @@ class HippelDecoder : public Decoder {
         int sndSeqs;
         int volSeqs;
         int samples;
+        // As defined in header e.g. The actual number of songs we
+        // consider valid is maintained via vSongs vector.
         int songs;
     } stats;
 
     uword randomWord;
         
-    std::vector<ubyte> vSongNumbers;
-
     ubyte trackStepLen, trackColumnSize;
     int trackTabLen;
     int firstStep, lastStep;

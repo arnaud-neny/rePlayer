@@ -388,8 +388,7 @@ void HippelDecoder::TFMX_sndSeq_E9(VoiceVars& voiceX) {
         voiceX.envelopeCount = 1;
     }
     else {
-        // Apparently, no FC module triggers this.
-        // TODO: Check TFMX modules.
+        // No TFMX module triggers this, since SSMP check is disabled.
     }
     voiceX.sndSeqPos += 3;
 

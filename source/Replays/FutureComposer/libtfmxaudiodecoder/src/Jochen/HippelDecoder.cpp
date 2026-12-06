@@ -210,7 +210,7 @@ void HippelDecoder::clearFormat() {
 }
 
 int HippelDecoder::getSongs() {
-    return vSongs.empty() ? stats.songs : vSongs.size(); // rePlayer
+    return vSongs.size();
 }
 
 ubyte HippelDecoder::getVoices() {
