@@ -18,13 +18,13 @@ supplied contributions or code was derived from their work:
     Antti Lankila     - SID distortion simulation (reSID-fp),
                         emulation improvements
     Leandro Nini      - build system rewrite, code refactoring,
-                        backporting fixes from jsidplay2 and VICE,
-                        emulation improvements
+                        backporting fixes from jsidplay2, VICE and Denise,
+                        emulation improvements, PSID/RSID v4 support
     LaLa              - stilview
     André Fachat      - reloc65
     Jarno Paananen    - HardSID UNIX builder
     Thibaut VARENE    - exSID driver and builder
-    LouD              - USBSID-Pico driver and builder
+    LouD              - USBSID-Pico driver and builder, PSID/RSID v5 support
     Mihály Horváth    - crSID, base of the sidlite engine
 
 VIC II, CIA and cpu-port emulation is based on VICE code.
@@ -32,6 +32,11 @@ CIA SDR and interrupt handling are based on Denise emulator
 implementation.
 
 COMPUTE!'s Sidplayer by Craig Chamberlain and Harry Bratt.
+
+3rd party libraries:
+
+    Cra3z             - hashlib
+    Mitsutaka Okazaki - emu8950
 
 Credit where credit is due, so if I missed anyone please let me know.
 

@@ -53,6 +53,10 @@ is required.
 
 In addition to the standard build options the following are available:
 
+* `--enable-lto`:
+enable Link Time Optimization if supported by compiler
+(disabled by default)
+
 * `--enable-debug[=no/yes]`:
 compile with debugging messages
 (disabled by default)
@@ -88,4 +92,8 @@ Known bugs/limitations:
 
 * hashlib 1.1.2  
   https://github.com/Cra3z/hashlib  
+  distributed under MIT license
+
+* emu8950 1.2.5  
+  https://github.com/digital-sound-antiques/emu8950  
   distributed under MIT license

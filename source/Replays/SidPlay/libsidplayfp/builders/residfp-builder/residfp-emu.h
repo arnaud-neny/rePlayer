@@ -75,7 +75,7 @@ public:
 
     void filter8580Curve(double filterCurve) { m_sid.setFilter8580Curve(filterCurve); }
 
-    void enableOld6581caps(bool enable) { m_sid.enableOld6581caps(enable); }
+    void set6581caps(SidConfig::sid_caps_t caps);
 
     void combinedWaveforms(SidConfig::sid_cw_t cws);
 
@@ -86,7 +86,7 @@ public:
 #endif
     }
 
-    void offset6581(double offset)
+    void offset6581(MAYBE_UNUSED double offset)
     {
 #if (LIBRESIDFP_VERSION_MAJ > 1) || (LIBRESIDFP_VERSION_MIN >= 2)
         m_sid.setOffset6581(offset);
@@ -97,6 +97,18 @@ public:
     {
 #if (LIBRESIDFP_VERSION_MAJ > 1) || (LIBRESIDFP_VERSION_MIN >= 2)
         m_sid.setDCBRes(res);
+#endif
+    }
+
+    void noiseLevel(MAYBE_UNUSED int level) {
+#if (LIBRESIDFP_VERSION_MAJ > 1) || (LIBRESIDFP_VERSION_MIN >= 3)
+        m_sid.noiseLevel(level);
+#endif
+    }
+
+    void strongPS(MAYBE_UNUSED bool enable) {
+#if (LIBRESIDFP_VERSION_MAJ > 1) || (LIBRESIDFP_VERSION_MIN >= 3)
+        m_sid.enableStrongPS(enable);
 #endif
     }
 

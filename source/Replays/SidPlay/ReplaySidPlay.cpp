@@ -70,7 +70,7 @@ namespace rePlayer
         window.RegisterSerializedData(ms_surround, "ReplaySidPlaySurround");
         window.RegisterSerializedData(ms_powerOnDelay, "ReplaySidPlayPowerOnDelay");
         window.RegisterSerializedData(ms_combinedWaveforms, "ReplaySidPlayCombinedWaveforms");
-        window.RegisterSerializedData(ms_isOld6581capsEnable, "ReplaySidPlayOld6581caps");
+        window.RegisterSerializedData(ms_6581caps, "ReplaySidPlay6581caps");
         window.RegisterSerializedData(ms_DACLeakage, "ReplaySidPlayDACLeakage");
         window.RegisterSerializedData(ms_6581WaveOffset, "ReplaySidPlay6581WaveOffset");
         window.RegisterSerializedData(ms_DCBlockerResistance, "ReplaySidPlayDCBlockerResistance");
@@ -166,10 +166,8 @@ namespace rePlayer
                 changed |= ImGui::Combo("Combined Waveforms###SidCW", &ms_combinedWaveforms, combinedWaveforms, NumItemsOf(combinedWaveforms));
             }
             {
-                const char* const old6581caps[] = { "Off", "On" };
-                auto index = ms_isOld6581capsEnable ? 1 : 0;
-                changed |= ImGui::Combo("Old 6581 caps###Old6581caps", &index, old6581caps, NumItemsOf(old6581caps));
-                ms_isOld6581capsEnable = index != 0;
+                const char* const all6581caps[] = { "Old 2200pF", "New 440pF", "\"Galway\" 330pF" };
+                changed |= ImGui::Combo("6581 caps###6581caps", &ms_6581caps, all6581caps, NumItemsOf(all6581caps));
             }
             auto f = float(double(ms_DACLeakage) / INT_MAX);
             changed |= ImGui::SliderFloat("DAC leakage level###DACLeakage", &f, 0.0f, 1.0f, "%.5f", ImGuiSliderFlags_AlwaysClamp);
@@ -222,8 +220,8 @@ namespace rePlayer
             ms_filter8580, 0, 100, "Filter 8580: %d%%");
         ComboOverride("SidCW", GETSET(entry, overrideCombinedWaveforms), GETSET(entry, combinedWaveforms),
             ms_combinedWaveforms, "Combined Waveforms: Average", "Combined Waveforms: Weak", "Combined Waveforms: Strong");
-        ComboOverride("Old6581caps", GETSET(entry, overrideOld6581caps), GETSET(entry, old6581capsEnabled),
-            ms_isOld6581capsEnable, "Old 6581 caps: Disable", "Old 6581 caps: Enable");
+        ComboOverride("6581caps", GETSET(entry, override6581caps), GETSET(entry, _6581caps),
+            ms_6581caps, "6581 caps: Old 2200pF", "6581 caps: New 440pF", "6581 caps: \"Galway\" 330pF");
         auto f = float(double(pcCast<int32_t>(entry->loops + entry->numSongs)[0]) / INT_MAX);
         auto df = float(double(ms_DACLeakage) / INT_MAX);
         SliderOverride("DACLeakage", GETSET(entry, overrideDACLeakage)
@@ -276,7 +274,7 @@ namespace rePlayer
     int32_t ReplaySidPlay::ms_surround = 1;
     int32_t ReplaySidPlay::ms_powerOnDelay = 4096;
     int32_t ReplaySidPlay::ms_combinedWaveforms = SidConfig::AVERAGE;
-    bool ReplaySidPlay::ms_isOld6581capsEnable = false;
+    int32_t ReplaySidPlay::ms_6581caps = SidConfig::C470PF;
     int32_t ReplaySidPlay::ms_DACLeakage = INT_MAX;
     int32_t ReplaySidPlay::ms_6581WaveOffset = INT_MAX;
     int32_t ReplaySidPlay::ms_DCBlockerResistance = INT_MAX;
@@ -306,7 +304,7 @@ namespace rePlayer
         auto numSongs = sidTune->getInfo()->songs();
         m_loops = new LoopInfo[numSongs];
         for (uint32_t i = 0; i < numSongs; i++)
-            m_loops[i] = { 0, kDefaultSongDuration };
+            m_loops[i] = { 0, sidTune->getInfo()->songLength(i + 1) };
 
         auto settings = metadata.Find<Settings>();
         m_isFastSid = settings && settings->overrideEnableFastSid ? settings->fastSidEnabled : ms_isFastSidEnabled;
@@ -352,7 +350,7 @@ namespace rePlayer
             if (numSamples == 0)
             {
                 m_currentPosition = 0;
-                m_currentDuration = (uint64_t(m_loops[m_subsongIndex].length) * kSampleRate) / 1000;
+                m_currentDuration = (uint64_t(m_loops[m_subsongIndex].length ? m_loops[m_subsongIndex].length : kDefaultSongDuration) * kSampleRate) / 1000;
                 return 0;
             }
         }
@@ -443,7 +441,7 @@ namespace rePlayer
     {
         m_surround.Reset();
         m_currentPosition = 0;
-        m_currentDuration = (uint64_t(m_loops[m_subsongIndex].GetDuration()) * kSampleRate) / 1000;
+        m_currentDuration = (uint64_t(m_loops[m_subsongIndex].GetDuration() ? m_loops[m_subsongIndex].GetDuration() : kDefaultSongDuration) * kSampleRate) / 1000;
         m_sidplayfp->reset();
 
         m_numSamples = 0;
@@ -456,7 +454,7 @@ namespace rePlayer
         {
             for (uint16_t i = 0; i < settings->numSongs; i++)
                 m_loops[i] = settings->loops[i].GetFixed();
-            m_currentDuration = (uint64_t(m_loops[m_subsongIndex].GetDuration()) * kSampleRate) / 1000;
+            m_currentDuration = (uint64_t(m_loops[m_subsongIndex].GetDuration() ? m_loops[m_subsongIndex].GetDuration() : kDefaultSongDuration) * kSampleRate) / 1000;
         }
 
         uint16_t powerOnDelay = uint16_t(settings && settings->overridePowerOnDelay ? settings->powerOnDelay : ms_powerOnDelay);
@@ -473,7 +471,7 @@ namespace rePlayer
             pCast<ReSIDfpBuilder>(m_sidBuilder)->filter6581Curve(((settings && settings->overrideFilter6581) ? settings->filter6581 : ms_filter6581) / 100.0f);
             pCast<ReSIDfpBuilder>(m_sidBuilder)->filter8580Curve(((settings && settings->overrideFilter8580) ? settings->filter8580 : ms_filter8580) / 100.0f);
             pCast<ReSIDfpBuilder>(m_sidBuilder)->combinedWaveformsStrength(SidConfig::sid_cw_t((settings && settings->overrideCombinedWaveforms) ? settings->combinedWaveforms : ms_combinedWaveforms));
-            pCast<ReSIDfpBuilder>(m_sidBuilder)->enableOld6581caps((settings && settings->overrideOld6581caps) ? settings->old6581capsEnabled : ms_isOld6581capsEnable);
+            pCast<ReSIDfpBuilder>(m_sidBuilder)->set6581caps(SidConfig::sid_caps_t((settings && settings->override6581caps) ? settings->_6581caps : ms_6581caps));
             int ofs = 0; // extra params are stacked after the loops if enabled
             pCast<ReSIDfpBuilder>(m_sidBuilder)->dacLeakage(double((settings && settings->overrideDACLeakage) ? pcCast<int32_t>(settings->loops + settings->numSongs)[ofs++] : ms_DACLeakage) / INT_MAX);
             pCast<ReSIDfpBuilder>(m_sidBuilder)->offset6581(double((settings && settings->override6581WaveOffset) ? pcCast<int32_t>(settings->loops + settings->numSongs)[ofs++] : ms_6581WaveOffset) / INT_MAX);
@@ -595,7 +593,7 @@ namespace rePlayer
         {
             for (uint32_t i = 0; i < numSongs; i++)
                 m_loops[i] = settings->loops[i].GetFixed();
-            m_currentDuration = (uint64_t(m_loops[m_subsongIndex].GetDuration()) * kSampleRate) / 1000;
+            m_currentDuration = (uint64_t(m_loops[m_subsongIndex].GetDuration() ? m_loops[m_subsongIndex].GetDuration() : kDefaultSongDuration) * kSampleRate) / 1000;
         }
         else
         {
@@ -645,7 +643,7 @@ namespace rePlayer
             {
                 auto duration = sidDatabase->lengthMs(md5, i + 1);
                 if (duration == -1)
-                    duration = kDefaultSongDuration;
+                    duration = m_sidTune->getInfo()->songLength(i + 1);
                 m_loops[i] = settings->loops[i] = { 0, uint32_t(duration) };
             }
         }

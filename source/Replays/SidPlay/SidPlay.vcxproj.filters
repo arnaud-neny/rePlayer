@@ -66,6 +66,9 @@
     <Filter Include="Source Files\libsidplayfp\libs\hashlib">
       <UniqueIdentifier>{7f11817c-93cd-4612-ae54-0ae637e42107}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\libsidplayfp\libs\emu8950">
+      <UniqueIdentifier>{c26c8a6f-08c3-4d70-948b-8c30c0443229}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ReplaySidPlay.h">
@@ -422,6 +425,21 @@
     <ClInclude Include="libsidplayfp\builders\residfp-builder\residfp\Sample.h">
       <Filter>Source Files\libsidplayfp\builders\residfp-builder\residfp</Filter>
     </ClInclude>
+    <ClInclude Include="libsidplayfp\c64\Banks\OplBank.h">
+      <Filter>Source Files\libsidplayfp\c64\Banks</Filter>
+    </ClInclude>
+    <ClInclude Include="libsidplayfp\c64\c64opl.h">
+      <Filter>Source Files\libsidplayfp\c64</Filter>
+    </ClInclude>
+    <ClInclude Include="libsidplayfp\libs\emu8950\emu8950.h">
+      <Filter>Source Files\libsidplayfp\libs\emu8950</Filter>
+    </ClInclude>
+    <ClInclude Include="libsidplayfp\libs\emu8950\emuadpcm.h">
+      <Filter>Source Files\libsidplayfp\libs\emu8950</Filter>
+    </ClInclude>
+    <ClInclude Include="libsidplayfp\oplemu.h">
+      <Filter>Source Files\libsidplayfp</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="libsidplayfp\EventScheduler.cpp">
@@ -603,6 +621,12 @@
     </ClCompile>
     <ClCompile Include="libsidplayfp\builders\residfp-builder\residfp\State.cpp">
       <Filter>Source Files\libsidplayfp\builders\residfp-builder\residfp</Filter>
+    </ClCompile>
+    <ClCompile Include="libsidplayfp\libs\emu8950\emu8950.c">
+      <Filter>Source Files\libsidplayfp\libs\emu8950</Filter>
+    </ClCompile>
+    <ClCompile Include="libsidplayfp\libs\emu8950\emuadpcm.c">
+      <Filter>Source Files\libsidplayfp\libs\emu8950</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>

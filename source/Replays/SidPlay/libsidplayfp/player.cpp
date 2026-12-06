@@ -153,6 +153,11 @@ void Player::initialise()
             chip->clock();
             chip->bufferpos(0);
         }
+        if (m_oplemu.locked())
+        {
+            m_oplemu.clock();
+            m_oplemu.bufferpos(0);
+        }
     }
 
     psiddrv driver(m_tune->getInfo());
@@ -220,9 +225,29 @@ void Player::filter(unsigned int sidNum, bool enable)
 
 void Player::initMixer(bool stereo)
 {
-//    std::unique_ptr<short*[]> bufs(new short*[m_chips.size()]);
-//    buffers(bufs.get());
-//    m_simpleMixer.reset(new SimpleMixer(stereo, bufs.get(), installedSIDs()));
+/*
+    int chips = m_chips.size();
+    std::vector<short*> bufs(chips);
+    buffers(bufs.data());
+
+    bool opl = installedOpl();
+    if (opl)
+        bufs.push_back(oplBuffer());
+
+    // Per chip positions for a panning hint or more than 3 chips, else the fixed matrix
+    std::vector<SidTuneInfo::pan_t> pans;
+    if (stereo && m_tune != nullptr)
+    {
+        const SidTuneInfo* tuneInfo = m_tune->getInfo();
+        if (tuneInfo->hasPanning() || (m_chips.size() > 3))
+        {
+            for (unsigned int i = 0; i < m_chips.size(); i++)
+                pans.push_back(tuneInfo->sidPanning(i));
+        }
+    }
+
+    m_simpleMixer.reset(new SimpleMixer(stereo, bufs.data(), installedSIDs(), opl, pans.empty() ? nullptr : pans.data()));
+*/
 }
 
 unsigned int Player::mix(short *buffer, unsigned int samples)
@@ -236,6 +261,11 @@ void Player::buffers(SampleI16** buffers) const
     {
         buffers[i] = m_chips[i]->buffer();
     }
+}
+
+short* Player::oplBuffer() const
+{
+    return m_oplemu.locked() ? m_oplemu.buffer() : nullptr;
 }
 
 int Player::play(unsigned int cycles)
@@ -254,8 +284,8 @@ int Player::play(unsigned int cycles)
 
     try
     {
-        for (unsigned int i = 0; i < cycles; i++)
-            m_c64.clock();
+        for (unsigned int i = 0; i < cycles;)
+            i += m_c64.clock(cycles - i);
 
         int sampleCount = 0;
         for (sidemu *s: m_chips)
@@ -267,6 +297,11 @@ int Player::play(unsigned int cycles)
             sampleCount = s->bufferpos();
             // Reset the buffer
             s->bufferpos(0);
+        }
+        if (m_oplemu.locked())
+        {
+            m_oplemu.clock();
+            m_oplemu.bufferpos(0);
         }
         return sampleCount;
     }
@@ -322,7 +357,15 @@ bool Player::config(const SidConfig &cfg, bool force)
 
         try
         {
-            sidRelease();
+            releaseChips();
+
+            if (tuneInfo->fmOpl() || cfg.forceOpl)
+            {
+                int model = (cfg.oplModel == SidConfig::YM3526) ? 1 : 2;
+                m_oplemu.sampling(m_c64.getMainCpuSpeed(), cfg.frequency);
+                m_oplemu.lock(m_c64.getEventScheduler(), cfg.frequency, model);
+                m_c64.setOpl(&m_oplemu);
+            }
 
             std::vector<unsigned int> addresses;
             const uint_least16_t secondSidAddress = tuneInfo->sidChipBase(1) != 0 ?
@@ -336,6 +379,14 @@ bool Player::config(const SidConfig &cfg, bool force)
                 cfg.thirdSidAddress;
             if (thirdSidAddress != 0)
                 addresses.push_back(thirdSidAddress);
+
+            // Only version 5 files require more than 3 chips
+            if (tuneInfo->sidChips() > 3)
+            {
+                addresses.clear();
+                for (int i = 1; i < tuneInfo->sidChips(); i++)
+                    addresses.push_back(tuneInfo->sidChipBase(i));
+            }
 
             // SID emulation setup (must be performed before the
             // environment setup call)
@@ -355,7 +406,7 @@ bool Player::config(const SidConfig &cfg, bool force)
         }
         catch (configError const &e)
         {
-            sidRelease();
+            releaseChips();
             m_errorString = e.message();
             m_cfg.sidEmulation = nullptr;
             if (&m_cfg != &cfg)
@@ -504,9 +555,11 @@ SidConfig::sid_model_t getSidModel(SidTuneInfo::model_t sidModel, SidConfig::sid
     }
 }
 
-void Player::sidRelease()
+void Player::releaseChips()
 {
-    m_c64.clearSids();
+    m_c64.clearChips();
+
+    m_oplemu.unlock();
 
     for (sidemu *s: m_chips)
     {

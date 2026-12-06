@@ -1,7 +1,7 @@
 /*
  * This file is part of libsidplayfp, a SID player engine.
  *
- * Copyright 2011-2025 Leandro Nini <drfiemost@users.sourceforge.net>
+ * Copyright 2011-2026 Leandro Nini <drfiemost@users.sourceforge.net>
  * Copyright 2007-2010 Antti Lankila
  * Copyright 2001 Simon White
  *
@@ -25,6 +25,7 @@
 
 #include "sidplayfp/sidbuilder.h"
 #include "sidplayfp/siddefs.h"
+#include "sidplayfp/SidConfig.h"
 
 /**
  * ReSIDfp Builder Class
@@ -73,16 +74,17 @@ public:
      *
      * @param enable true to enable old 2200pF caps used on ASSY 326298
      *               false to use the standard 470pF caps. (default off)
+     *
+     * @deprecated use #set6581caps
      */
-    void enableOld6581caps(bool enable);
+    SID_DEPRECATED void enableOld6581caps(bool enable);
 
     /**
      * Set combined waveforms strength.
      *
-     * @param cws 
+     * @param cws combined waveforms strength, weak/average/strong
      */
     void combinedWaveformsStrength(SidConfig::sid_cw_t cws);
-    //@}
 
     /**
      * Set the DAC leakage level.
@@ -110,6 +112,36 @@ public:
      * @since 3.1
      */
     void dcbRes(double res);
+
+    /**
+     * Set caps for 6581 model.
+     * Affects the filter cutoff frequency, lower capacitance -> brighter filter.
+     *
+     * @param caps capacitance value, 330/470/2200uF
+     * @since 3.2
+     */
+    void set6581caps(SidConfig::sid_caps_t caps);
+
+    /**
+     * Set background noise level.
+     * @note: if noise is disabled there will be audible quantization noise.
+     *
+     * @param level from 0 (no noise) to 8 (max noise)
+     * @since 3.2
+     */
+    void setNoiseLevel(int level);
+
+    /**
+     * Set strong P+S for 6581 model.
+     * If enabled when Pulse and Saw are combined the
+     * topbit is not pulled down, providing a stronger
+     * sound.
+     *
+     * @param enable true to turn on strong PS (default disabled)
+     * @since 3.2
+     */
+    void enableStrongPS(bool enable);
+    //@}
 
 private:
     struct config;

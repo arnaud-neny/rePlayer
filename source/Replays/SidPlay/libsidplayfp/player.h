@@ -34,6 +34,7 @@
 #include "SidInfoImpl.h"
 #include "sidrandom.h"
 #include "simpleMixer.h"
+#include "oplemu.h"
 #include "c64/c64.h"
 
 #ifdef HAVE_CONFIG_H
@@ -83,6 +84,8 @@ private:
 
     std::unique_ptr<SimpleMixer> m_simpleMixer;
 
+    oplemu m_oplemu;
+
 private:
     /**
      * Get the C64 model for the current loaded tune.
@@ -102,7 +105,7 @@ private:
     /**
      * Release the SID builders.
      */
-    void sidRelease();
+    void releaseChips();
 
     /**
      * Create the SID emulation(s).
@@ -138,6 +141,8 @@ public:
 
     void buffers(SampleI16** buffers) const;
 
+    short* oplBuffer() const;
+
     int play(unsigned int cycles);
 
     uint_least32_t timeMs() const { return m_c64.getTimeMs() - m_startTime; }
@@ -159,6 +164,8 @@ public:
     bool getSidStatus(unsigned int sidNum, uint8_t regs[32]);
 
     unsigned int installedSIDs() const { return m_chips.size(); }
+
+    bool installedOpl() const { return m_oplemu.locked(); }
 
     void initMixer(bool stereo);
 

@@ -238,6 +238,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="libsidplayfp\c64\Banks\ExtraSidBank.h" />
     <ClInclude Include="libsidplayfp\c64\Banks\IOBank.h" />
     <ClInclude Include="libsidplayfp\c64\Banks\NullSid.h" />
+    <ClInclude Include="libsidplayfp\c64\Banks\OplBank.h" />
     <ClInclude Include="libsidplayfp\c64\Banks\pla.h" />
     <ClInclude Include="libsidplayfp\c64\Banks\SidBank.h" />
     <ClInclude Include="libsidplayfp\c64\Banks\SystemRAMBank.h" />
@@ -247,6 +248,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="libsidplayfp\c64\c64cia.h" />
     <ClInclude Include="libsidplayfp\c64\c64cpu.h" />
     <ClInclude Include="libsidplayfp\c64\c64env.h" />
+    <ClInclude Include="libsidplayfp\c64\c64opl.h" />
     <ClInclude Include="libsidplayfp\c64\c64sid.h" />
     <ClInclude Include="libsidplayfp\c64\c64vic.h" />
     <ClInclude Include="libsidplayfp\c64\CIA\interrupt.h" />
@@ -266,9 +268,12 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="libsidplayfp\Event.h" />
     <ClInclude Include="libsidplayfp\EventCallback.h" />
     <ClInclude Include="libsidplayfp\EventScheduler.h" />
+    <ClInclude Include="libsidplayfp\libs\emu8950\emu8950.h" />
+    <ClInclude Include="libsidplayfp\libs\emu8950\emuadpcm.h" />
     <ClInclude Include="libsidplayfp\libs\hashlib\config.hpp" />
     <ClInclude Include="libsidplayfp\libs\hashlib\core.hpp" />
     <ClInclude Include="libsidplayfp\libs\hashlib\md5.hpp" />
+    <ClInclude Include="libsidplayfp\oplemu.h" />
     <ClInclude Include="libsidplayfp\player.h" />
     <ClInclude Include="libsidplayfp\properties.h" />
     <ClInclude Include="libsidplayfp\psiddrv.h" />
@@ -621,6 +626,8 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Release|x64'">HAVE_CONFIG_H;NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">HAVE_CONFIG_H;NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <ClCompile Include="libsidplayfp\libs\emu8950\emu8950.c" />
+    <ClCompile Include="libsidplayfp\libs\emu8950\emuadpcm.c" />
     <ClCompile Include="libsidplayfp\player.cpp">
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">HAVE_CONFIG_H;_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">HAVE_CONFIG_H;_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>

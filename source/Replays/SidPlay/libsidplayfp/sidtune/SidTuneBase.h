@@ -74,7 +74,7 @@ public:  // ----------------------------------------------------------------
     virtual ~SidTuneBase() = default;
 
     // rePlayer begin
-    typedef void (*LoaderFunc)(const char* fileName, buffer_t& bufferRef, void* loaderData);
+    using LoaderFunc = void (*)(const char* fileName, buffer_t& bufferRef, void* loaderData);
     // rePlayer end
 
     /**
@@ -195,6 +195,9 @@ protected:  // -------------------------------------------------------------
 
     /// For files with header: offset to real data
     uint_least32_t m_fileOffset;
+
+    /// For files with trailer: length of the appended data that is not C64 data
+    uint_least32_t m_trailerLen;
 
     buffer_t m_cache;
 

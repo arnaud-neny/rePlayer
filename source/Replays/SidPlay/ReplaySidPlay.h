@@ -50,11 +50,12 @@ namespace rePlayer
                     uint32_t combinedWaveforms : 2;
                     uint32_t overrideEnableFastSid : 1;
                     uint32_t fastSidEnabled : 1;
-                    uint32_t overrideOld6581caps : 1;
-                    uint32_t old6581capsEnabled : 1;
+                    uint32_t override6581caps : 1;
+                    uint32_t deprecated : 1;
                     uint32_t overrideDACLeakage : 1; // int32_t value stacked after the loops if enabled
                     uint32_t override6581WaveOffset : 1; // int32_t value stacked after the loops if enabled
                     uint32_t overrideDCBlockerResistance : 1; // int32_t value stacked after the loops if enabled
+                    uint32_t _6581caps : 2;
                 };
             };
             LoopInfo loops[0];
@@ -123,7 +124,7 @@ namespace rePlayer
         static int32_t ms_surround;
         static int32_t ms_powerOnDelay;
         static int32_t ms_combinedWaveforms;
-        static bool ms_isOld6581capsEnable;
+        static int32_t ms_6581caps;
         static int32_t ms_DACLeakage; // normalized from 0 to INT_MAX
         static int32_t ms_6581WaveOffset; // normalized from 0 to INT_MAX
         static int32_t ms_DCBlockerResistance; // normalized from 0 to INT_MAX
