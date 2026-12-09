@@ -78,7 +78,6 @@
     <ClInclude Include="lib\curl_addrinfo.h" />
     <ClInclude Include="lib\curl_ctype.h" />
     <ClInclude Include="lib\curl_ed25519.h" />
-    <ClInclude Include="lib\curl_endian.h" />
     <ClInclude Include="lib\curl_fnmatch.h" />
     <ClInclude Include="lib\curl_fopen.h" />
     <ClInclude Include="lib\curl_gethostname.h" />
@@ -86,12 +85,11 @@
     <ClInclude Include="lib\curl_gssapi.h" />
     <ClInclude Include="lib\curl_hmac.h" />
     <ClInclude Include="lib\curl_ldap.h" />
-    <ClInclude Include="lib\curl_md4.h" />
     <ClInclude Include="lib\curl_md5.h" />
     <ClInclude Include="lib\curl_memrchr.h" />
-    <ClInclude Include="lib\curl_ntlm_core.h" />
     <ClInclude Include="lib\curl_printf.h" />
     <ClInclude Include="lib\curl_range.h" />
+    <ClInclude Include="lib\curl_refcount.h" />
     <ClInclude Include="lib\curl_sasl.h" />
     <ClInclude Include="lib\curl_setup.h" />
     <ClInclude Include="lib\curl_sha256.h" />
@@ -111,6 +109,7 @@
     <ClInclude Include="lib\file.h" />
     <ClInclude Include="lib\fileinfo.h" />
     <ClInclude Include="lib\formdata.h" />
+    <ClInclude Include="lib\frzn_strs.h" />
     <ClInclude Include="lib\ftp-int.h" />
     <ClInclude Include="lib\ftp.h" />
     <ClInclude Include="lib\ftplistparser.h" />
@@ -128,7 +127,6 @@
     <ClInclude Include="lib\http_digest.h" />
     <ClInclude Include="lib\http_httpsig.h" />
     <ClInclude Include="lib\http_negotiate.h" />
-    <ClInclude Include="lib\http_ntlm.h" />
     <ClInclude Include="lib\http_proxy.h" />
     <ClInclude Include="lib\idn.h" />
     <ClInclude Include="lib\if2ip.h" />
@@ -142,6 +140,7 @@
     <ClInclude Include="lib\multi_ev.h" />
     <ClInclude Include="lib\multi_ntfy.h" />
     <ClInclude Include="lib\netrc.h" />
+    <ClInclude Include="lib\ngh2_shim.h" />
     <ClInclude Include="lib\parsedate.h" />
     <ClInclude Include="lib\peer.h" />
     <ClInclude Include="lib\pingpong.h" />
@@ -197,6 +196,7 @@
     <ClInclude Include="lib\vquic\cf-ngtcp2-proxy.h" />
     <ClInclude Include="lib\vquic\cf-ngtcp2.h" />
     <ClInclude Include="lib\vquic\cf-quiche.h" />
+    <ClInclude Include="lib\vquic\ngtcp2_shim.h" />
     <ClInclude Include="lib\vquic\vquic-tls.h" />
     <ClInclude Include="lib\vquic\vquic.h" />
     <ClInclude Include="lib\vquic\vquic_int.h" />
@@ -263,15 +263,14 @@
     <ClCompile Include="lib\curlx\winapi.c" />
     <ClCompile Include="lib\curl_addrinfo.c" />
     <ClCompile Include="lib\curl_ed25519.c" />
-    <ClCompile Include="lib\curl_endian.c" />
     <ClCompile Include="lib\curl_fnmatch.c" />
     <ClCompile Include="lib\curl_fopen.c" />
     <ClCompile Include="lib\curl_gethostname.c" />
     <ClCompile Include="lib\curl_get_line.c" />
     <ClCompile Include="lib\curl_gssapi.c" />
     <ClCompile Include="lib\curl_memrchr.c" />
-    <ClCompile Include="lib\curl_ntlm_core.c" />
     <ClCompile Include="lib\curl_range.c" />
+    <ClCompile Include="lib\curl_refcount.c" />
     <ClCompile Include="lib\curl_sasl.c" />
     <ClCompile Include="lib\curl_sha512_256.c" />
     <ClCompile Include="lib\curl_share.c" />
@@ -289,6 +288,7 @@
     <ClCompile Include="lib\file.c" />
     <ClCompile Include="lib\fileinfo.c" />
     <ClCompile Include="lib\formdata.c" />
+    <ClCompile Include="lib\frzn_strs.c" />
     <ClCompile Include="lib\ftp.c" />
     <ClCompile Include="lib\ftplistparser.c" />
     <ClCompile Include="lib\getenv.c" />
@@ -306,7 +306,6 @@
     <ClCompile Include="lib\http_digest.c" />
     <ClCompile Include="lib\http_httpsig.c" />
     <ClCompile Include="lib\http_negotiate.c" />
-    <ClCompile Include="lib\http_ntlm.c" />
     <ClCompile Include="lib\http_proxy.c" />
     <ClCompile Include="lib\idn.c" />
     <ClCompile Include="lib\if2ip.c" />
@@ -314,7 +313,6 @@
     <ClCompile Include="lib\ldap.c" />
     <ClCompile Include="lib\llist.c" />
     <ClCompile Include="lib\macos.c" />
-    <ClCompile Include="lib\md4.c" />
     <ClCompile Include="lib\md5.c" />
     <ClCompile Include="lib\memdebug.c" />
     <ClCompile Include="lib\mime.c" />
@@ -324,6 +322,7 @@
     <ClCompile Include="lib\multi_ev.c" />
     <ClCompile Include="lib\multi_ntfy.c" />
     <ClCompile Include="lib\netrc.c" />
+    <ClCompile Include="lib\ngh2_shim.c" />
     <ClCompile Include="lib\openldap.c" />
     <ClCompile Include="lib\parsedate.c" />
     <ClCompile Include="lib\peer.c" />
@@ -371,8 +370,6 @@
     <ClCompile Include="lib\vauth\gsasl.c" />
     <ClCompile Include="lib\vauth\krb5_gssapi.c" />
     <ClCompile Include="lib\vauth\krb5_sspi.c" />
-    <ClCompile Include="lib\vauth\ntlm.c" />
-    <ClCompile Include="lib\vauth\ntlm_sspi.c" />
     <ClCompile Include="lib\vauth\oauth2.c" />
     <ClCompile Include="lib\vauth\spnego_gssapi.c" />
     <ClCompile Include="lib\vauth\spnego_sspi.c" />
@@ -394,6 +391,7 @@
     <ClCompile Include="lib\vquic\cf-ngtcp2-proxy.c" />
     <ClCompile Include="lib\vquic\cf-ngtcp2.c" />
     <ClCompile Include="lib\vquic\cf-quiche.c" />
+    <ClCompile Include="lib\vquic\ngtcp2_shim.c" />
     <ClCompile Include="lib\vquic\vquic-tls.c" />
     <ClCompile Include="lib\vquic\vquic.c" />
     <ClCompile Include="lib\vssh\libssh.c" />

@@ -130,9 +130,6 @@
     <ClInclude Include="lib\curl_ctype.h">
       <Filter>Source Files\lib</Filter>
     </ClInclude>
-    <ClInclude Include="lib\curl_endian.h">
-      <Filter>Source Files\lib</Filter>
-    </ClInclude>
     <ClInclude Include="lib\curl_fnmatch.h">
       <Filter>Source Files\lib</Filter>
     </ClInclude>
@@ -151,16 +148,10 @@
     <ClInclude Include="lib\curl_ldap.h">
       <Filter>Source Files\lib</Filter>
     </ClInclude>
-    <ClInclude Include="lib\curl_md4.h">
-      <Filter>Source Files\lib</Filter>
-    </ClInclude>
     <ClInclude Include="lib\curl_md5.h">
       <Filter>Source Files\lib</Filter>
     </ClInclude>
     <ClInclude Include="lib\curl_memrchr.h">
-      <Filter>Source Files\lib</Filter>
-    </ClInclude>
-    <ClInclude Include="lib\curl_ntlm_core.h">
       <Filter>Source Files\lib</Filter>
     </ClInclude>
     <ClInclude Include="lib\curl_printf.h">
@@ -257,9 +248,6 @@
       <Filter>Source Files\lib</Filter>
     </ClInclude>
     <ClInclude Include="lib\http_negotiate.h">
-      <Filter>Source Files\lib</Filter>
-    </ClInclude>
-    <ClInclude Include="lib\http_ntlm.h">
       <Filter>Source Files\lib</Filter>
     </ClInclude>
     <ClInclude Include="lib\http_proxy.h">
@@ -637,6 +625,18 @@
     <ClInclude Include="lib\u32_ptrset.h">
       <Filter>Source Files\lib</Filter>
     </ClInclude>
+    <ClInclude Include="lib\vquic\ngtcp2_shim.h">
+      <Filter>Source Files\lib\vquic</Filter>
+    </ClInclude>
+    <ClInclude Include="lib\curl_refcount.h">
+      <Filter>Source Files\lib</Filter>
+    </ClInclude>
+    <ClInclude Include="lib\frzn_strs.h">
+      <Filter>Source Files\lib</Filter>
+    </ClInclude>
+    <ClInclude Include="lib\ngh2_shim.h">
+      <Filter>Source Files\lib</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="lib\altsvc.c">
@@ -684,9 +684,6 @@
     <ClCompile Include="lib\curl_addrinfo.c">
       <Filter>Source Files\lib</Filter>
     </ClCompile>
-    <ClCompile Include="lib\curl_endian.c">
-      <Filter>Source Files\lib</Filter>
-    </ClCompile>
     <ClCompile Include="lib\curl_fnmatch.c">
       <Filter>Source Files\lib</Filter>
     </ClCompile>
@@ -700,9 +697,6 @@
       <Filter>Source Files\lib</Filter>
     </ClCompile>
     <ClCompile Include="lib\curl_memrchr.c">
-      <Filter>Source Files\lib</Filter>
-    </ClCompile>
-    <ClCompile Include="lib\curl_ntlm_core.c">
       <Filter>Source Files\lib</Filter>
     </ClCompile>
     <ClCompile Include="lib\curl_range.c">
@@ -795,9 +789,6 @@
     <ClCompile Include="lib\http_negotiate.c">
       <Filter>Source Files\lib</Filter>
     </ClCompile>
-    <ClCompile Include="lib\http_ntlm.c">
-      <Filter>Source Files\lib</Filter>
-    </ClCompile>
     <ClCompile Include="lib\http_proxy.c">
       <Filter>Source Files\lib</Filter>
     </ClCompile>
@@ -823,9 +814,6 @@
       <Filter>Source Files\lib</Filter>
     </ClCompile>
     <ClCompile Include="lib\macos.c">
-      <Filter>Source Files\lib</Filter>
-    </ClCompile>
-    <ClCompile Include="lib\md4.c">
       <Filter>Source Files\lib</Filter>
     </ClCompile>
     <ClCompile Include="lib\md5.c">
@@ -955,12 +943,6 @@
       <Filter>Source Files\lib\vauth</Filter>
     </ClCompile>
     <ClCompile Include="lib\vauth\krb5_sspi.c">
-      <Filter>Source Files\lib\vauth</Filter>
-    </ClCompile>
-    <ClCompile Include="lib\vauth\ntlm.c">
-      <Filter>Source Files\lib\vauth</Filter>
-    </ClCompile>
-    <ClCompile Include="lib\vauth\ntlm_sspi.c">
       <Filter>Source Files\lib\vauth</Filter>
     </ClCompile>
     <ClCompile Include="lib\vauth\oauth2.c">
@@ -1219,6 +1201,18 @@
       <Filter>Source Files\lib</Filter>
     </ClCompile>
     <ClCompile Include="lib\u32_ptrset.c">
+      <Filter>Source Files\lib</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\vquic\ngtcp2_shim.c">
+      <Filter>Source Files\lib\vquic</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\curl_refcount.c">
+      <Filter>Source Files\lib</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\frzn_strs.c">
+      <Filter>Source Files\lib</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\ngh2_shim.c">
       <Filter>Source Files\lib</Filter>
     </ClCompile>
   </ItemGroup>
