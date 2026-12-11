@@ -137,6 +137,7 @@ namespace rePlayer
         bool m_isWaiting = true;
         bool m_isRunning = true;
         bool m_isJobDone = false;
+        bool m_isExtraJobDone = true;
         bool m_isNewSong = false;
         bool m_hasSeeked = false;
         enum class Status : uint8_t
@@ -146,8 +147,13 @@ namespace rePlayer
             Playing
         } m_status = Status::Stopped;
 
-        std::string m_extraInfo;
-        Replay::Properties m_properties;
+        // annoying but it's the easy way to handle concurrency with the job scanner
+        struct Data : public RefCounted
+        {
+            std::string m_extraInfo;
+            Replay::Properties m_properties;
+        };
+        SmartPtr<Data> m_data = new Data;
 
     public:
         static bool ms_isReplayGainEnabled;

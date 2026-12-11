@@ -66,7 +66,7 @@ namespace rePlayer
     {
         auto& p = m_replay->BuildProperties();
         if (p.IsEmpty())
-            return m_properties;
+            return m_data->m_properties;
         return p;
     }
 }

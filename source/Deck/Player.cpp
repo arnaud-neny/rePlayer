@@ -236,7 +236,7 @@ namespace rePlayer
     {
         auto info = m_replay->GetExtraInfo();
         if (info.empty())
-            info = m_extraInfo;
+            info = m_data->m_extraInfo;
         auto streamingTitle = m_replay->GetStreamingTitle();
         if (!streamingTitle.empty())
         {
@@ -479,10 +479,15 @@ namespace rePlayer
         std::atomic_ref(m_isWaiting).store(false);
         std::atomic_ref(m_isRunning).store(false);
         m_semaphore.Signal();
+
         if (m_rgScanner)
             m_rgScanner->Cancel();
+        while (!std::atomic_ref(m_isExtraJobDone).load())
+            thread::Sleep(0);
+
         while (!std::atomic_ref(m_isJobDone).load())
-			    thread::Sleep(0);
+            thread::Sleep(0);
+
         if (m_rgScanner)
             delete m_rgScanner;
 
@@ -553,12 +558,13 @@ namespace rePlayer
             if (!m_replay->IsStreaming())
             {
                 if (ms_isReplayGainChecked || (ms_isReplayGainEnabled && !m_song->subsongs[m_id.subsongId.index].replayGain.IsValid()))
-				{
-					m_rgScanner = new ReplayGainScanner();
+                {
+                    m_rgScanner = new ReplayGainScanner();
                     m_rgScanner->Enqueue(m_id);
                 }
 
-                Core::AddJob([This = SmartPtr<Player>(this), clonedStream = stream->Clone()]()
+                m_isExtraJobDone = false;
+                Core::AddJob([this, clonedStream = stream->Clone()]()
                 {
                     // read stream tags if there is any
                     TagLibStream tagLibStream(clonedStream);
@@ -610,7 +616,7 @@ namespace rePlayer
                         }
 
                         auto pmap = tag->properties();
-                        if (!This->m_song->subsongs[This->m_id.subsongId.index].replayGain.IsValid())
+                        if (!m_song->subsongs[m_id.subsongId.index].replayGain.IsValid())
                         {
                             auto itGain = pmap.find("REPLAYGAIN_TRACK_GAIN");
                             auto itPeak = pmap.find("REPLAYGAIN_TRACK_PEAK");
@@ -621,8 +627,8 @@ namespace rePlayer
                                 {
                                     if (sscanf_s(itPeak->second.toString().toCString(), "%lf", &peak) == 1)
                                     {
-                                        This->m_song->subsongs[This->m_id.subsongId.index].replayGain.gain = float(gain);
-                                        This->m_song->subsongs[This->m_id.subsongId.index].replayGain.peak = float(peak);
+                                        m_song->subsongs[m_id.subsongId.index].replayGain.gain = float(gain);
+                                        m_song->subsongs[m_id.subsongId.index].replayGain.peak = float(peak);
                                     }
                                 }
                             }
@@ -639,20 +645,22 @@ namespace rePlayer
                         }
                         if (property->numEntries == 0)
                             properties.Clear();
-                        Core::FromJob([This, extraInfo = std::move(extraInfo), properties = std::move(properties)]
+                        Core::FromJob([data = m_data, extraInfo = std::move(extraInfo), properties = std::move(properties)]
                         {
-                            This->m_extraInfo = std::move(extraInfo);
-                            This->m_properties = std::move(properties);
+                            data->m_extraInfo = std::move(extraInfo);
+                            data->m_properties = std::move(properties);
                         });
                     }
 
-                    if (This->m_rgScanner)
+                    if (m_rgScanner)
                     {
-                        auto isValid = This->m_song->subsongs[This->m_id.subsongId.index].replayGain.IsValid();
-                        This->m_rgScanner->Update();
-                        if (This->m_status != Status::Playing && !isValid)
-                            This->Scale(This->m_numSamples, 0);
+                        auto isValid = m_song->subsongs[m_id.subsongId.index].replayGain.IsValid();
+                        m_rgScanner->Update();
+                        if (m_status != Status::Playing && !isValid)
+                            Scale(m_numSamples, 0);
                     }
+
+                    std::atomic_ref(m_isExtraJobDone).store(true);
                 });
             }
         }
