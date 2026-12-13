@@ -227,9 +227,6 @@
 /* SF3 Soundfont to load for unit testing */
 #define TEST_SOUNDFONT_SF3 ""
 
-/* Command lines to use for shell parse unit testing */
-#define TEST_COMMAND_LINES ""
-
 /* Define to enable SIGFPE assertions */
 /* #undef TRAP_ON_FPE */
 

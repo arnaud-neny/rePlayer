@@ -25,7 +25,7 @@
 
 static int fluid_midi_event_length(unsigned char event);
 static int fluid_isasciistring(char *s);
-static long fluid_getlength(const unsigned char *s);
+static unsigned int fluid_getlength(const unsigned char *s);
 
 
 /* Read the entire contents of a file into memory, allocating enough memory
@@ -303,15 +303,17 @@ fluid_midi_file_read(fluid_midi_file *mf, void *buf, int len)
 int
 fluid_midi_file_skip(fluid_midi_file *mf, int skip)
 {
-    int new_pos = mf->buf_pos + skip;
+    int new_pos;
 
-    /* Mimic the behaviour of fseek: Error to seek past the start of file, but
+    /* Mimic the behaviour of fseek: Error to seek backwards, but
      * OK to seek past end (this just puts it into the EOF state). */
-    if(new_pos < 0)
+    if(skip < 0)
     {
         FLUID_LOG(FLUID_ERR, "Failed to seek position in file");
         return FLUID_FAILED;
     }
+
+    new_pos = (skip > mf->buf_len - mf->buf_pos) ? mf->buf_len : mf->buf_pos + skip;
 
     /* Clear the EOF flag, even if moved past the end of the file (this is
      * consistent with the behaviour of fseek). */
@@ -428,12 +430,10 @@ fluid_isasciistring(char *s)
 /*
  * fluid_getlength
  */
-long
+unsigned int
 fluid_getlength(const unsigned char *s)
 {
-    long i = 0;
-    i = s[3] | (s[2] << 8) | (s[1] << 16) | (s[0] << 24);
-    return i;
+    return (unsigned int)s[3] | ((unsigned int)s[2] << 8) | ((unsigned int)s[1] << 16) | ((unsigned int)s[0] << 24);
 }
 
 /*
@@ -443,13 +443,23 @@ int
 fluid_midi_file_read_tracklen(fluid_midi_file *mf)
 {
     unsigned char length[5];
+    unsigned int len;
 
     if(fluid_midi_file_read(mf, length, 4) != FLUID_OK)
     {
         return FLUID_FAILED;
     }
 
-    mf->tracklen = fluid_getlength(length);
+    len = fluid_getlength(length);
+
+    // plausibility check to avoid negative lengths when casting back to signed int
+    if(len > INT_MAX)
+    {
+        FLUID_LOG(FLUID_ERR, "Invalid track length %u", len);
+        return FLUID_FAILED;
+    }
+
+    mf->tracklen = (int)len;
     mf->trackpos = 0;
     mf->eot = 0;
     return FLUID_OK;
@@ -481,7 +491,7 @@ fluid_midi_file_read_track(fluid_midi_file *mf, fluid_player_t *player, int num)
     fluid_track_t *track;
     unsigned char id[5], length[5];
     int found_track = 0;
-    int skip;
+    unsigned int skip;
 
     if(fluid_midi_file_read(mf, id, 4) != FLUID_OK)
     {
@@ -493,7 +503,6 @@ fluid_midi_file_read_track(fluid_midi_file *mf, fluid_player_t *player, int num)
 
     while(!found_track)
     {
-
         if(fluid_isasciistring((char *) id) == 0)
         {
             FLUID_LOG(FLUID_ERR,
@@ -556,8 +565,14 @@ fluid_midi_file_read_track(fluid_midi_file *mf, fluid_player_t *player, int num)
 
             skip = fluid_getlength(length);
 
-            /* fseek(mf->fp, skip, SEEK_CUR); */
-            if(fluid_midi_file_skip(mf, skip) != FLUID_OK)
+            if(skip > (unsigned int)(mf->buf_len - mf->buf_pos))
+            {
+                FLUID_LOG(FLUID_ERR, "Chunk length %u exceeds file size", skip);
+                return FLUID_FAILED;
+            }
+
+            // After skipping the chunk we must read the next chunk ID, so every iteration moves forward and the loop always ends.
+            if(fluid_midi_file_skip(mf, (int)skip) != FLUID_OK || fluid_midi_file_read(mf, id, 4) != FLUID_OK)
             {
                 return FLUID_FAILED;
             }
@@ -1590,19 +1605,6 @@ fluid_track_send_events(fluid_track_t *track,
     fluid_midi_event_t *event;
     int seeking = seek_ticks >= 0;
 
-    if(seeking)
-    {
-        ticks = seek_ticks; /* update target ticks */
-
-        // the track ticks is beyond the current ticks,
-        // or if the track ticks is equal to the current ticks,
-        // we want to play all events from the beginning of that tick
-        if(track->ticks >= ticks)
-        {
-            fluid_track_reset(track);    /* reset track if seeking backwards */
-        }
-    }
-
     while(1)
     {
 
@@ -1620,7 +1622,7 @@ fluid_track_send_events(fluid_track_t *track,
         /*                event->dtime, */
         /*                track->ticks + event->dtime); */
 
-        if(track->ticks + event->dtime > ticks)
+        if(track->ticks > ticks || event->dtime > ticks - track->ticks)
         {
             return;
         }
@@ -1631,7 +1633,7 @@ fluid_track_send_events(fluid_track_t *track,
         {
             /* don't send EOT events to the callback */
         }
-        else if(seeking && track->ticks != ticks && (event->type == NOTE_ON || event->type == NOTE_OFF))
+        else if(seeking && track->ticks != (unsigned int)seek_ticks && (event->type == NOTE_ON || event->type == NOTE_OFF))
         {
             /* skip on/off messages */
         }
@@ -1734,8 +1736,11 @@ new_fluid_player(fluid_synth_t *synth)
     player->multempo = 1.0F;
 
     player->deltatime = 4.0;
-    player->cur_msec = 0;
+    player->start_ticks = 0;
     player->cur_ticks = 0;
+    player->begin_msec = 0;
+    player->start_msec = 0;
+    player->cur_msec = 0;
     player->end_msec = -1;
     player->end_pedals_disabled = 0;
     player->last_callback_ticks = -1;
@@ -2136,6 +2141,45 @@ fluid_player_playlist_load(fluid_player_t *player, unsigned int msec)
     }
 }
 
+/* Order pending events by tick, breaking ties by the original track order. */
+static int
+fluid_player_track_event_before(const fluid_player_track_event_t *a,
+                                const fluid_player_track_event_t *b)
+{
+    return a->tick < b->tick || (a->tick == b->tick && a->track < b->track);
+}
+
+/* Restore the min-heap after replacing an entry. */
+static void
+fluid_player_track_heap_sift_down(fluid_player_track_event_t *heap, int size, int root)
+{
+    for(;;)
+    {
+        int left = 2 * root + 1;
+        int right = left + 1;
+        int smallest = root;
+        fluid_player_track_event_t tmp;
+
+        if(left < size && fluid_player_track_event_before(&heap[left], &heap[smallest]))
+        {
+            smallest = left;
+        }
+        if(right < size && fluid_player_track_event_before(&heap[right], &heap[smallest]))
+        {
+            smallest = right;
+        }
+        if(smallest == root)
+        {
+            return;
+        }
+
+        tmp = heap[root];
+        heap[root] = heap[smallest];
+        heap[smallest] = tmp;
+        root = smallest;
+    }
+}
+
 /*
  * fluid_player_callback
  */
@@ -2176,7 +2220,6 @@ fluid_player_callback(void *data, unsigned int msec)
     }
     do
     {
-        float deltatime;
         int seek_ticks;
 
         if(loadnextfile)
@@ -2201,11 +2244,6 @@ fluid_player_callback(void *data, unsigned int msec)
         }
 
         player->cur_msec = msec;
-        deltatime = fluid_atomic_float_get(&player->deltatime);
-        player->cur_ticks = (player->start_ticks
-                             + (int)((double)(player->cur_msec - player->start_msec)
-                                     / deltatime + 0.5)); /* 0.5 to average overall error when casting */
-
         seek_ticks = fluid_atomic_int_get(&player->seek_ticks);
         if(seek_ticks >= 0)
         {
@@ -2218,12 +2256,94 @@ fluid_player_callback(void *data, unsigned int msec)
                     player->channel_isplaying[i] = FALSE;
                 }
             }
+
+            /* Reset once before a seek, then apply the usual seek filtering while merging. */
+            for(i = 0; i < player->ntracks; i++)
+            {
+                if(player->track[i]->ticks >= (unsigned int)seek_ticks)
+                {
+                    break;
+                }
+            }
+            if(i < player->ntracks)
+            {
+                /* A partial rewind would replay one track's older controller
+                 * events after newer events left over from another track. */
+                for(i = 0; i < player->ntracks; i++)
+                {
+                    fluid_track_reset(player->track[i]);
+                }
+            }
+        }
+        else
+        {
+            float deltatime = fluid_atomic_float_get(&player->deltatime);
+            player->cur_ticks = (player->start_ticks
+                                 + (int)((double)(player->cur_msec - player->start_msec)
+                                         / deltatime + 0.5)); /* 0.5 to average overall error when casting */
         }
 
-        for(i = 0; i < player->ntracks; i++)
+        /* Tracks of a format 1 file share a timeline. Select the earliest
+         * due event across tracks; ties keep track order and events within a
+         * track retain their original order. */
         {
-            fluid_track_send_events(player->track[i], synth, player, player->cur_ticks, seek_ticks);
-            if(!fluid_track_eot(player->track[i]))
+            unsigned int target = (unsigned int)(seek_ticks >= 0 ? seek_ticks : player->cur_ticks);
+            fluid_player_track_event_t *heap = player->track_event_heap;
+            int heap_size = 0;
+            int active_tracks = 0;
+
+            for(i = 0; i < player->ntracks; i++)
+            {
+                fluid_track_t *track = player->track[i];
+                if(!fluid_track_eot(track))
+                {
+                    active_tracks++;
+                    if(track->ticks <= target && track->cur->dtime <= target - track->ticks)
+                    {
+                        heap[heap_size].track = i;
+                        heap[heap_size].tick = track->ticks + track->cur->dtime;
+                        heap_size++;
+                    }
+                }
+            }
+
+            for(i = heap_size / 2 - 1; i >= 0; i--)
+            {
+                fluid_player_track_heap_sift_down(heap, heap_size, i);
+            }
+
+            while(heap_size > 1)
+            {
+                fluid_track_t *track = player->track[heap[0].track];
+                fluid_track_send_events(track, synth, player, heap[0].tick, seek_ticks);
+                if(fluid_track_eot(track))
+                {
+                    active_tracks--;
+                }
+
+                if(track->cur && track->ticks <= target && track->cur->dtime <= target - track->ticks)
+                {
+                    heap[0].tick = track->ticks + track->cur->dtime;
+                }
+                else
+                {
+                    heap[0] = heap[--heap_size];
+                }
+                fluid_player_track_heap_sift_down(heap, heap_size, 0);
+            }
+
+            /* No other track has a due event, so drain the last one at once. */
+            if(heap_size == 1)
+            {
+                fluid_track_t *track = player->track[heap[0].track];
+                fluid_track_send_events(track, synth, player, target, seek_ticks);
+                if(fluid_track_eot(track))
+                {
+                    active_tracks--;
+                }
+            }
+
+            if(active_tracks > 0)
             {
                 status = FLUID_PLAYER_PLAYING;
             }
@@ -2324,6 +2444,9 @@ fluid_player_play(fluid_player_t *player)
     {
         fluid_sample_timer_reset(player->synth, player->sample_timer);
         player->cur_msec = 0;
+        player->begin_msec = 0;
+        player->start_msec = 0;
+        player->start_ticks = player->cur_ticks;
     }
 
     /* If we're at the end of the playlist and there are no loops left, loop once */

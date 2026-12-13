@@ -339,7 +339,6 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClCompile Include="fluidsynth\src\gentables\fluid_ct2hz.cpp" />
     <ClCompile Include="fluidsynth\src\gentables\fluid_interp_coeff.cpp" />
     <ClCompile Include="fluidsynth\src\gentables\fluid_interp_coeff_linear.cpp" />
-    <ClCompile Include="fluidsynth\src\gentables\fluid_interp_coeff_sinc7.cpp" />
     <ClCompile Include="fluidsynth\src\gentables\fluid_pan.cpp" />
     <ClCompile Include="fluidsynth\src\midi\fluid_midi.c" />
     <ClCompile Include="fluidsynth\src\midi\fluid_midi_router.c" />

@@ -1078,6 +1078,30 @@ new_fluid_synth(fluid_settings_t *settings)
         fluid_synth_add_sfloader(synth, loader);
     }
 
+    /* Set the bank selection mode before initializing channel controllers. */
+    synth->bank_select = FLUID_BANK_STYLE_GS;
+
+    if(fluid_settings_str_equal(settings, "synth.midi-bank-select", "gm"))
+    {
+        synth->bank_select = FLUID_BANK_STYLE_GM;
+    }
+    else if(fluid_settings_str_equal(settings, "synth.midi-bank-select", "gm2"))
+    {
+        synth->bank_select = FLUID_BANK_STYLE_GM2;
+    }
+    else if(fluid_settings_str_equal(settings, "synth.midi-bank-select", "gs"))
+    {
+        synth->bank_select = FLUID_BANK_STYLE_GS;
+    }
+    else if(fluid_settings_str_equal(settings, "synth.midi-bank-select", "xg"))
+    {
+        synth->bank_select = FLUID_BANK_STYLE_XG;
+    }
+    else if(fluid_settings_str_equal(settings, "synth.midi-bank-select", "mma"))
+    {
+        synth->bank_select = FLUID_BANK_STYLE_MMA;
+    }
+
     /* allocate all channel objects */
     synth->channel = FLUID_ARRAY(fluid_channel_t *, synth->midi_channels);
 
@@ -1161,29 +1185,6 @@ new_fluid_synth(fluid_settings_t *settings)
         fluid_synth_set_chorus_full(synth, -1, FLUID_CHORUS_SET_ALL, values);
     }
 
-
-    synth->bank_select = FLUID_BANK_STYLE_GS;
-
-    if(fluid_settings_str_equal(settings, "synth.midi-bank-select", "gm"))
-    {
-        synth->bank_select = FLUID_BANK_STYLE_GM;
-    }
-    else if(fluid_settings_str_equal(settings, "synth.midi-bank-select", "gm2"))
-    {
-        synth->bank_select = FLUID_BANK_STYLE_GM2;
-    }
-    else if(fluid_settings_str_equal(settings, "synth.midi-bank-select", "gs"))
-    {
-        synth->bank_select = FLUID_BANK_STYLE_GS;
-    }
-    else if(fluid_settings_str_equal(settings, "synth.midi-bank-select", "xg"))
-    {
-        synth->bank_select = FLUID_BANK_STYLE_XG;
-    }
-    else if(fluid_settings_str_equal(settings, "synth.midi-bank-select", "mma"))
-    {
-        synth->bank_select = FLUID_BANK_STYLE_MMA;
-    }
 
     if(fluid_synth_reinitialize_tuning(synth) != FLUID_OK)
     {
@@ -2693,6 +2694,7 @@ fluid_synth_sysex_gs_dt1(fluid_synth_t *synth, const char *data, int len,
     int addr;
     int len_data;
     int checksum = 0, i;
+    int bank_style = -1;
 
     if(len < 9) // at least one byte of data should be transmitted
     {
@@ -2714,36 +2716,43 @@ fluid_synth_sysex_gs_dt1(fluid_synth_t *synth, const char *data, int len,
         return FLUID_FAILED;
     }
 
-    if (addr == 0x40007F) // Mode set
+    if (addr == 0x40007F) // GS Reset / Exit GS mode
     {
-        if (len_data > 1 || (data[7] != 0 && data[7] != 0x7f))
+        if (len_data != 1 || (data[7] != 0 && data[7] != 0x7f))
         {
             FLUID_LOG(FLUID_INFO, "SysEx GS DT1: dropping invalid mode set message");
             return FLUID_FAILED;
         }
+        bank_style = data[7] == 0 ? FLUID_BANK_STYLE_GS : FLUID_BANK_STYLE_GM;
+    }
+    else if (addr == 0x00007F) // SC-88 System Mode Set
+    {
+        // Mode 1 and 2 both act as GS Reset; Double Module Mode is not emulated.
+        if (len_data != 1 || data[7] > 0x01)
+        {
+            FLUID_LOG(FLUID_INFO, "SysEx GS DT1: dropping invalid system mode set message");
+            return FLUID_FAILED;
+        }
+        bank_style = FLUID_BANK_STYLE_GS;
+    }
+
+    if (bank_style != -1)
+    {
         if (handled)
         {
             *handled = TRUE;
         }
 
-        i = data[7];
-        if (!dryrun)
-        {
-            if (i == 0)
-            {
-                synth->bank_select = FLUID_BANK_STYLE_GS;
-            }
-            else
-            {
-                synth->bank_select = FLUID_BANK_STYLE_GM;
-            }
-            return fluid_synth_system_reset_LOCAL(synth);
-        }
         if(synth->verbose)
         {
             FLUID_LOG(FLUID_INFO, "%sSysEX GS DT1: bank selection mode is now %s",
             dryrun ? "[DRYRUN] " : "",
-            i == 0 ? "GS" : "GM");
+            bank_style == FLUID_BANK_STYLE_GS ? "GS" : "GM");
+        }
+        if (!dryrun)
+        {
+            synth->bank_select = bank_style;
+            return fluid_synth_system_reset_LOCAL(synth);
         }
         return FLUID_OK;
     }
@@ -5380,6 +5389,7 @@ fluid_synth_alloc_voice(fluid_synth_t *synth, fluid_sample_t *sample,
     fluid_voice_t *res;
     fluid_return_val_if_fail(sample != NULL, NULL);
     fluid_return_val_if_fail(sample->data != NULL, NULL);
+    fluid_return_val_if_fail(0 <= key && key <= 127, NULL);
     FLUID_API_ENTRY_CHAN(NULL);
     res = fluid_synth_alloc_voice_LOCAL(synth, sample, chan, key, vel, NULL);
     FLUID_API_RETURN(res);

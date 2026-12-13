@@ -586,9 +586,6 @@
     <ClCompile Include="fluidsynth\src\rvoice\fluid_rvoice_dsp.cpp">
       <Filter>Source Files\fluidsynth\src\rvoice</Filter>
     </ClCompile>
-    <ClCompile Include="fluidsynth\src\gentables\fluid_interp_coeff_sinc7.cpp">
-      <Filter>Source Files\fluidsynth\src\gentables</Filter>
-    </ClCompile>
     <ClCompile Include="fluidsynth\src\gentables\fluid_interp_coeff.cpp">
       <Filter>Source Files\fluidsynth\src\gentables</Filter>
     </ClCompile>
