@@ -1787,7 +1787,7 @@ bool CSoundFile::ReadMO3(FileReader &file, ModLoadingFlags loadFlags)
 						it = headStreamSerials.begin() + (headStreamSerials.size() - 1);
 					}
 					uint32 newSerial = 0;
-					if(dataStreamSerials.size() >= static_cast<std::size_t>(it - headStreamSerials.begin()))
+					if(dataStreamSerials.size() > static_cast<std::size_t>(it - headStreamSerials.begin()))
 					{
 						// Found corresponding stream in data chunk.
 						newSerial = dataStreamSerials[it - headStreamSerials.begin()];
@@ -1797,7 +1797,7 @@ bool CSoundFile::ReadMO3(FileReader &file, ModLoadingFlags loadFlags)
 						std::size_t extraIndex = (it - headStreamSerials.begin()) - dataStreamSerials.size();
 						for(newSerial = 1; newSerial < 0xffffffffu; ++newSerial)
 						{
-							if(!mpt::contains(dataStreamSerials, newSerial))
+							if(!mpt::contains(dataStreamSerials, newSerial) && extraIndex != 0)
 							{
 								extraIndex -= 1;
 							}

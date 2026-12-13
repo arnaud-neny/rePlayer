@@ -1608,7 +1608,7 @@ void CSoundFile::InstrumentChange(PlayState &playState, CHANNELINDEX channel, ui
 	// Instrument adjust
 	chn.swapSampleIndex = chn.nNewIns = 0;
 
-	// IT Compatiblity: NNA is reset on every note change, not every instrument change (fixes s7xinsnum.it).
+	// IT compatibility: NNA is reset on every note change, not every instrument change (fixes s7xinsnum.it).
 	if (pIns && ((!m_playBehaviour[kITNNAReset] && pSmp) || pIns->nMixPlug || instrumentChanged))
 		chn.nNNA = pIns->nNNA;
 
@@ -2008,6 +2008,11 @@ void CSoundFile::NoteChange(ModChannel &chn, int note, bool bPorta, bool bResetE
 	// Test case: PanReset.it
 	if(m_playBehaviour[kITPanningReset])
 		ApplyInstrumentPanning(chn, pIns, pSmp);
+
+	// IT compatibility: Sample global volume is also updated on instrument-less notes
+	// Test case: MultisampleVolumeSwitch.it
+	if(m_playBehaviour[kITUpdateSampleGlobalVol])
+		chn.UpdateInstrumentVolume(pSmp, pIns);
 
 	// IT compatibility: Pitch/Pan Separation can be overriden by panning commands, and shouldn't be affected by note-off commands
 	// Test case: PitchPanReset.it

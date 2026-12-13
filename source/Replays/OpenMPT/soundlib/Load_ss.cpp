@@ -51,7 +51,7 @@ struct SSFileHeader
 	{
 		return (!std::memcmp(magic, "SONGOK", 6) || !std::memcmp(magic, "IAN9OK", 6) || !std::memcmp(magic, "IAN92a", 6))
 			&& patBufSize >= 14 * 64
-			&& ((patBufSize % 14 * 64) == 0 || patBufSize == 0x8000)
+			&& ((patBufSize % (14 * 64)) == 0 || patBufSize == 0x8000)
 			&& speed <= 15
 			&& (numOrders & 0xFF) <= 128;
 	}
@@ -320,10 +320,10 @@ bool CSoundFile::ReadSS(FileReader &file, ModLoadingFlags loadFlags)
 					m.SetEffectCommand(CMD_VOLUME8, param);
 					break;
 				case 0x05:
-					m.SetEffectCommand(CMD_MODCMDEX, static_cast<ModCommand::PARAM>(0xA0 | std::min(static_cast<uint8>(param + 3u / 4u), uint8(15))));
+					m.SetEffectCommand(CMD_MODCMDEX, static_cast<ModCommand::PARAM>(0xA0 | std::min(static_cast<uint8>((param + 3u) / 4u), uint8(15))));
 					break;
 				case 0x06:
-					m.SetEffectCommand(CMD_MODCMDEX, static_cast<ModCommand::PARAM>(0xB0 | std::min(static_cast<uint8>(param + 3u / 4u), uint8(15))));
+					m.SetEffectCommand(CMD_MODCMDEX, static_cast<ModCommand::PARAM>(0xB0 | std::min(static_cast<uint8>((param + 3u) / 4u), uint8(15))));
 					break;
 				case 0x0F:
 					m.SetEffectCommand(CMD_SPEED, std::min(param, uint8(15)));

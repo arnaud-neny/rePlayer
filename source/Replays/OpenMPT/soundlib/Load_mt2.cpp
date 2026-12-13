@@ -662,6 +662,8 @@ bool CSoundFile::ReadMT2(FileReader &file, ModLoadingFlags loadFlags)
 			break;
 
 		case MagicLE("VST2"):
+			if(numVST)
+				break;
 			numVST = chunk.ReadUint32LE();
 #ifdef MPT_WITH_VST
 			if(!(loadFlags & loadPluginData))
@@ -713,6 +715,7 @@ bool CSoundFile::ReadMT2(FileReader &file, ModLoadingFlags loadFlags)
 					}
 
 					// Read plugin settings
+					const uint32 bytesLeft = mpt::saturate_cast<uint32>(chunk.BytesLeft());
 					uint32 dataSize;
 					if(vstHeader.useChunks)
 					{
@@ -720,11 +723,13 @@ bool CSoundFile::ReadMT2(FileReader &file, ModLoadingFlags loadFlags)
 						// whether it should use effSetChunk for programs or banks...
 						mixPlug.defaultProgram = -1;
 						LimitMax(vstHeader.n, std::numeric_limits<decltype(dataSize)>::max() - 4);
+						LimitMax(vstHeader.n, bytesLeft);
 						dataSize = vstHeader.n + 4;
 					} else
 					{
 						mixPlug.defaultProgram = vstHeader.programNr;
 						LimitMax(vstHeader.n, (std::numeric_limits<decltype(dataSize)>::max() / 4u) - 1);
+						LimitMax(vstHeader.n, bytesLeft / 4u);
 						dataSize = vstHeader.n * 4 + 4;
 					}
 					mixPlug.pluginData.resize(dataSize);
