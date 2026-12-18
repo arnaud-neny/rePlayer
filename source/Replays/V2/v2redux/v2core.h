@@ -1,5 +1,5 @@
-// v2core -- portable V2 synth engine (fork of the lab's synth_core.cpp with
-// the proven faithful-branch semantics; see the change design D1).
+// v2core -- portable V2 synth engine (fork of the original synth_core.cpp with
+// the proven faithful-branch semantics).
 // Provides the type aliases the engine source uses (64-bit-clean stdint
 // versions of the original types.h) and the engine entry points.
 
@@ -64,7 +64,22 @@ extern "C"
   // pin a build that the format version cannot express (e.g. eras::kkrieger2004
   // = base 5 with NATIVE_FSIN/FPATAN forced New). Call after synthInit.
   void __stdcall synthSetEra(void *pthis, int base,
-                             unsigned int overridden, unsigned int forcedNew);
+                             uint64_t overridden, uint64_t forcedNew);
+
+  // host x87 setup mode (v2redux::HostFpu as int). Call after synthSetEra and
+  // before synthSetGlobals; see v2eras.h.
+  void __stdcall synthSetHostFpu(void *pthis, int mode);
+
+  // render-time x87 CW mode (v2redux::RenderFpu as int): scopes synthRender and
+  // synthProcessMIDI in round-toward-zero. Same call order as synthSetHostFpu;
+  // reset by synthSetEra/synthSetSourceVersion.
+  void __stdcall synthSetRenderFpu(void *pthis, int mode);
+
+  // Ronan build code shape (v2redux::RonanShape as int); same call order as
+  // synthSetHostFpu. Reset to the default by synthSetEra/synthSetSourceVersion.
+  // RONAN_SHAPE_BRULLWURFEL is not a Ronan shape: it selects the brullwurfel
+  // disk's own ch15 speech routine, effective only with DELTA_NO_RONAN_CHANNEL old.
+  void __stdcall synthSetRonanShape(void *pthis, int shape);
 
   // determinism knob: replaces the historical rdtsc seeding (0 = reference)
   void __stdcall synthSetSeed(void *pthis, unsigned long long seed);
@@ -74,6 +89,17 @@ extern "C"
   // output bus. Default (and synthInit) = 0 (all audible). Re-apply after
   // synthInit, like the seed.
   void __stdcall synthSetChanMute(void *pthis, unsigned int muteMask);
+
+  // optional display-only per-channel stereo scope tap (NOT part of determinism).
+  // Fired synchronously from synthRender in lockstep with master output frames:
+  // chStereo[ch] points to nframes interleaved (L,R) floats for channel ch's
+  // post-FX mix contribution, or NULL when channel ch has no active voices.
+  typedef void (*V2ChanScopeCallback)(void *user,
+                                      const float *const chStereo[16],
+                                      uint32_t nframes);
+  void __stdcall synthSetChanScopeCallback(void *pthis,
+                                           V2ChanScopeCallback cb,
+                                           void *user);
 
   void __stdcall synthGetPoly(void *pthis, void *dest);
   // per-channel output peak meter (display-only): copies 16 floats into dest

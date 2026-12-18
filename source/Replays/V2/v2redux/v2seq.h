@@ -64,7 +64,8 @@ public:
   // init
   // call this instead of a constructor
   void Init(sU32 a_tickspersec=1000) { m_tpc=a_tickspersec; m_base.valid=0; m_era=v2redux::Era::Auto(); m_seed=0;
-                                       m_chanmask=0xffffffff; for (sInt i=0;i<16;i++) m_noteon[i]=0; }
+                                       m_chanmask=0xffffffff; m_scopeCb=nullptr; m_scopeUser=nullptr;
+                                       for (sInt i=0;i<16;i++) m_noteon[i]=0; }
 
 
   // era compat: declare which v2m FORMAT VERSION the song was originally
@@ -72,7 +73,7 @@ public:
   // the conversion itself erases this, so whoever converted/loaded the file
   // must carry it here (e.g. v2version - CheckV2MVersion(original)). The
   // player forwards it to the synth core after every synthInit, gating period
-  // DSP behaviors (see v2/v2m/fr08-extraction/DELTA.md). Call any time before
+  // DSP behaviors (see docs/ACCURACY.md). Call any time before
   // Play(); -1 (default) = modern, no period gating.
   void SetSourceVersion(sInt a_ver) { m_era = (a_ver < 0) ? v2redux::Era::Auto()
                                                           : v2redux::Era::v(a_ver); }
@@ -111,12 +112,22 @@ public:
   // clears the meter. Display-only.
   void GetChannelPeaks(sF32 *a_dest);
 
+  // optional per-channel stereo scope tap (persists across Reset/Play).
+  void SetChanScopeCallback(V2ChanScopeCallback a_cb, void *a_user)
+  {
+    m_scopeCb = a_cb;
+    m_scopeUser = a_user;
+    synthSetChanScopeCallback(m_synth, a_cb, a_user);
+  }
+
   // Song length in SAMPLES at the current samplerate, computed by running the
   // sequencer's tick/tempo loop ONLY (no DSP) to the point Render() stops --
   // i.e. where IsPlaying() goes false. Fast (cost ~= event count, not duration).
   // Mutates play state + ticks the synth, so call Play() before Render() after.
   // Returns 0 if no song is open.
   sU32 CalcSongSamples();
+  // Cached CalcSongSamples() result, computed once by Open(); side-effect free.
+  sU32 GetSongSamples() const { return m_songSamples; }
 
 
 
@@ -291,8 +302,11 @@ private:
 	// member variables
 	sU32        m_tpc;
 	v2redux::Era m_era;  // era compat: engine-identity coordinate (Auto = modern)
+	sU32        m_songSamples=0; // cached by Open()
 	sU64        m_seed;     // determinism seed (0 = reference)
 	sU32        m_chanmask; // interactive mute (bit ch = audible); re-applied on Reset
+	V2ChanScopeCallback m_scopeCb;
+	void       *m_scopeUser;
 	sU32        m_noteon[16]; // per-channel note-on counters; display-only
 	V2MBase			m_base;
 	PlayerState m_state;

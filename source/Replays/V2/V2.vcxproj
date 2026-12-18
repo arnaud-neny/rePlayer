@@ -192,11 +192,15 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="v2redux\phonemtab.h" />
     <ClInclude Include="v2redux\sounddef.h" />
     <ClInclude Include="v2redux\v2core.h" />
+    <ClInclude Include="v2redux\v2eradb.h" />
     <ClInclude Include="v2redux\v2eras.h" />
+    <ClInclude Include="v2redux\v2hostfpu_tables.h" />
     <ClInclude Include="v2redux\v2load.h" />
     <ClInclude Include="v2redux\v2math.h" />
     <ClInclude Include="v2redux\v2redux.h" />
+    <ClInclude Include="v2redux\v2sanitize.h" />
     <ClInclude Include="v2redux\v2seq.h" />
+    <ClInclude Include="v2redux\v2sha256.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ReplayV2.cpp" />

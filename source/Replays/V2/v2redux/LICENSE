@@ -47,6 +47,10 @@ above. They are musical compositions © their original authors (Farbrausch /
 .theprodukkt), carved from freely-distributed demo releases and included here
 solely as test vectors / ground-truth for the determinism and fidelity tests.
 
+One song, 12dolls.v2m, is not by Farbrausch: it is "12 dolls for a december
+moon" by Dalezy (Scoopex & Triad), from the Breakpoint 2005 executable music
+competition. See corpus/LICENSE.
+
 They are NOT relicensed and NO ownership is claimed over them. See
 corpus/LICENSE and corpus/embedded/PROVENANCE.md for the per-song source and
 provenance. Rights holders may request removal — see corpus/LICENSE.

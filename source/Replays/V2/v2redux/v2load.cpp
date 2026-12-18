@@ -1,12 +1,12 @@
 // v2load -- native any-version v2m loading for the portable player.
 //
-// Faithful reimplementation of the lab's v2mconv.cpp pipeline
+// Faithful reimplementation of the original v2mconv.cpp pipeline
 // (readfile -> CheckV2MVersion -> ConvertV2M) on top of the transcribed
-// format tables in v2load.h, with bounds-checked parsing (the lab trusts its
+// format tables in v2load.h, with bounds-checked parsing (the original trusts its
 // inputs; an embeddable loader must reject corrupt data instead of reading
 // out of bounds). The upgrade path is byte-replicated from ConvertV2M --
 // including its quirks (offsets[0]/4 patch count override, the growing-bound
-// mod-destination remap loop, the 4-byte zero tail) -- because task 4.4
+// mod-destination remap loop, the 4-byte zero tail) -- because test/loadcheck.cpp
 // requires byte-equality with conv_v2m output, and fr08 proved that exact
 // conversion + era gates = bit-exact audio.
 
@@ -39,7 +39,7 @@ inline void writeU32(unsigned char *p, unsigned v)
   p[3] = (unsigned char)(v >> 24);
 }
 
-// parsed container layout (the lab's _ssbase, with sizes instead of bare
+// parsed container layout (the original _ssbase, with sizes instead of bare
 // trusted pointers)
 struct Container {
   const unsigned char *start;
@@ -74,7 +74,7 @@ struct Cursor {
   bool skip(size_t n) { if (!need(n)) return false; pos += n; return true; }
 };
 
-// the lab's readfile(), with every advance bounds-checked
+// the original readfile(), with every advance bounds-checked
 bool parseContainer(const unsigned char *d, size_t len, Container &c)
 {
   memset(&c, 0, sizeof(c));
@@ -131,7 +131,7 @@ bool parseContainer(const unsigned char *d, size_t len, Container &c)
     c.spPos = cur.pos;
     if (!cur.ok || c.spSize > 8192 || !cur.skip(c.spSize))
     {
-      // the lab zeroes implausible speech sizes instead of failing
+      // the original zeroes implausible speech sizes instead of failing
       c.spSize = 0;
       c.spPos = 0;
     }
@@ -139,7 +139,7 @@ bool parseContainer(const unsigned char *d, size_t len, Container &c)
   return true;
 }
 
-// the lab's used-patch walk (CheckV2MVersion first half): determine the
+// the original used-patch walk (CheckV2MVersion first half): determine the
 // highest used patch from the per-channel program-change streams.
 // Event times are stored struct-of-arrays (num lo bytes, num mid, num hi).
 int countUsedPatches(const Container &c)
@@ -225,7 +225,7 @@ int detectVersion(const Container &c)
 
 V2LoadResult v2loadCanonicalize(const void *v2m, size_t length)
 {
-  V2LoadResult r = { Result::BadFile, -1, nullptr, 0 };
+  V2LoadResult r = { Result::BadFile, -1, nullptr, 0, 0 };
   if (!v2m || length < 16 || length > (size_t)1 << 30)
     return r;
 
@@ -244,6 +244,7 @@ V2LoadResult v2loadCanonicalize(const void *v2m, size_t length)
     return r; // no structural fingerprint match: not a known v2m layout
 
   r.version = ver;
+  r.nospeechSize = c.patchPos + c.patchSize;
   if (!behaviorVersionValid(ver))
   {
     r.result = Result::UnsupportedVersion; // outside the compiled range
@@ -252,7 +253,7 @@ V2LoadResult v2loadCanonicalize(const void *v2m, size_t length)
 
   if (ver == kMaxFormatVer)
   {
-    // canonical form already: identity copy (+ the lab's 4 zero tail bytes)
+    // canonical form already: identity copy (+ the original's 4 zero tail bytes)
     unsigned char *out = (unsigned char *)malloc(length + 4);
     if (!out) return r;
     memcpy(out, in, length);
@@ -264,7 +265,7 @@ V2LoadResult v2loadCanonicalize(const void *v2m, size_t length)
   }
 
   // ---- upgrade path: ConvertV2M, byte-replicated ---------------------------
-  const int vdelta = ver; // the lab's "vdelta" after its double inversion
+  const int vdelta = ver; // the original "vdelta" after its double inversion
 
   const unsigned char *patchmap = in + c.patchPos;
 

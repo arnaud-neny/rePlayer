@@ -18,17 +18,10 @@ namespace rePlayer
 
         struct Settings : public Command<Settings, eReplay::V2>
         {
-            union
-            {
-                uint32_t value[4] = { 0, 0 };
-                struct
-                {
-                    uint32_t version : 3;
-                    uint32_t overriddenDeltas : 29;
-                    uint32_t deltas : 29;
-                    uint32_t seed[2];
-                };
-            };
+            uint32_t version = 0;
+            uint32_t overriddenDeltas[2] = { 0 };
+            uint32_t deltas[2] = { 0 };
+            uint32_t seed[2] = { 0 };
 
             static void Edit(ReplayMetadataContext& context);
         };

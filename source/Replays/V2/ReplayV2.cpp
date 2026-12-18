@@ -47,10 +47,10 @@ namespace rePlayer
         {
             if (settings->version)
                 era.base = settings->version - 1;
-            if (settings->overriddenDeltas)
+            if (settings->overriddenDeltas[0] || settings->overriddenDeltas[1])
             {
-                era.overridden = settings->overriddenDeltas;
-                era.forcedNew = settings->deltas;
+                era.overridden = settings->overriddenDeltas[0] | (uint64_t(settings->overriddenDeltas[1]) << 32);
+                era.forcedNew = settings->deltas[0] | (uint64_t(settings->deltas[1]) << 32);
             }
             seed = settings->seed[0] | (uint64_t(settings->seed[1]) << 32);
         }
@@ -84,20 +84,35 @@ namespace rePlayer
     {
         Settings dummy;
         auto* entry = context.metadata.Find<Settings>(&dummy);
+        if (entry->numEntries == 4)
+        {
+            dummy.version = entry->version & 0x7;
+            dummy.overriddenDeltas[0] = entry->version >> 3;
+            dummy.deltas[0] = entry->overriddenDeltas[0];
+            dummy.seed[0] = entry->overriddenDeltas[1];
+            dummy.seed[1] = entry->deltas[0];
+            context.metadata.Remove(dummy.commandId);
+            entry = &dummy;
+        }
 
         static v2redux::Era eras[] = { v2redux::eras::fr08, v2redux::eras::flybye,
             v2redux::eras::fr014, v2redux::eras::fr019,
-            v2redux::eras::candytron, v2redux::eras::kkrieger2004,
-            v2redux::eras::release2004
+            v2redux::eras::candytron, v2redux::eras::fr022,
+            v2redux::eras::brullwurfel, v2redux::eras::kkrieger2004,
+            v2redux::eras::werkkzeug1, v2redux::eras::v5public,
+            v2redux::eras::werkkzeug3, v2redux::eras::release2004
         };
 
+        uint64_t entryDeltas = entry->deltas[0] + (uint64_t(entry->deltas[1]) << 32);
+        uint64_t entryOverriddenDeltas = entry->overriddenDeltas[0] + (uint64_t(entry->overriddenDeltas[1]) << 32);
+
         int index = 0;
-        if (entry->value[0] != 0 || entry->value[1] != 0)
+        if (entry->version != 0 || entryDeltas != 0 || entryOverriddenDeltas != 0)
         {
             v2redux::Era era = {
                 .base = int(entry->version) - 1,
-                .overridden = entry->overriddenDeltas,
-                .forcedNew = entry->deltas
+                .overridden = entryOverriddenDeltas,
+                .forcedNew = entryDeltas
             };
             index = NumItemsOf(eras) + 1;
             for (int i = 0; i < NumItemsOf<int>(eras); ++i)
@@ -115,12 +130,15 @@ namespace rePlayer
         if (ImGui::Combo("##Presets", &index, presets, NumItemsOf(presets)))
         {
             if (index == 0)
-                entry->value[0] = entry->value[1] = 0;
+            {
+                entry->version = 0;
+                entryOverriddenDeltas = entryDeltas = 0;
+            }
             else if (index != NumItemsOf<int>(presets) - 1)
             {
                 entry->version = eras[index - 1].base + 1;
-                entry->overriddenDeltas = eras[index - 1].overridden;
-                entry->deltas = eras[index - 1].forcedNew;
+                entryOverriddenDeltas = eras[index - 1].overridden;
+                entryDeltas = eras[index - 1].forcedNew;
             }
         }
 
@@ -139,7 +157,8 @@ namespace rePlayer
                 "DELTA_KEYSYNC_OSC_ONLY", "DELTA_RVB_E_FULLPREC", "DELTA_NO_COMP_BOOST", "DELTA_NO_AUX_BUSSES",
                 "DELTA_NO_RVB_LOWCUT", "DELTA_CC6_HICUT", "DELTA_RDTSC_SEED", "DELTA_NO_FM_OSC",
                 "DELTA_NO_CHAN_DCF", "DELTA_POLY_16", "DELTA_POLY_32", "DELTA_CHANMOD_NO_VOICE_SRC",
-                "DELTA_NO_RONAN_CHANNEL" };
+                "DELTA_NO_RONAN_CHANNEL", "DELTA_SVF_NO_DCO_UNDO", "DELTA_NO_MODSRC_NOTE", "DELTA_LFO_SH_LCG_MSVC",
+                "DELTA_RONAN_MEMSET_RESET", "DELTA_RONAN_POW_FIST" };
             static const char* deltaTooltips[] = { "env attackmul -11/128 + dec/rel via calcfreq x10\n"
                 "(calcfreq2/x11 did not exist in 2000)\n",
                 "control frame 256 samples (2004: 128); implies\n"
@@ -178,106 +197,96 @@ namespace rePlayer
                 "(SYNC_FULL collapses to SYNC_OSC; noise/LFO/\n"
                 "filter state RESUMES on re-trigger)",
                 "reverb set: e = sqr(64/(revtime+1)) with the\n"
-                "quotient kept full-precision through the square\n"
-                "(the 2000 set path ran at x87 PC=64) and no\n"
-                "SRfclinfreq factor (2004 SR-flexibility, =1.0\n"
-                "at 44100)\n"
-                "--- feature-introduction deltas (anchored by the param tables) ----------",
+                "quotient kept at full precision through the square\n"
+                "and no SRfclinfreq factor (2004: SR flexibility,\n"
+                "1.0 at 44100). Derived from the oracle harness's\n"
+                "default CW (PC64), which no demo host used, so\n"
+                "an Era::hostFpu mode overrides this row for the\n"
+                "global reverb.",
                 "channel dcf1/comp/boost/dcf2 + global sum comp\n"
                 "absent (no code in the v0 binary)",
                 "AuxA/B busses absent (default-handled: rcv/send\n"
-                "gains canonicalize to 0; lab port verified\n"
-                "bit-exact without an explicit gate)",
+                "gains canonicalize to 0)",
                 "reverb low-cut stage absent (ENGINE-GATED, not\n"
                 "default-handled: the canonical global defaults\n"
                 "give pre-v4 files a NONZERO lowcut param, so the\n"
-                "2004 hpf stage would be a real extra filter --\n"
-                "proven by fr08's reverb tail, DELTA.md)",
-                "\"FAKE 2: Lowcut!\" -- a ch15(speech)-only control\n"
-                "hack: MIDI CC6 on channel 15 ALSO sets the master\n"
-                "high-cut freq hcfreq = sqr((val+1)/128), on top of\n"
-                "storing the controller. PROVEN present at v0 (fr08\n"
-                "ProcessControlChange @0x40bded) AND v5 (candytron/\n"
-                "RG2 _viruz2a.asm \".FAKE 2 : Lowcut!\"); REMOVED in\n"
-                "2004 (synth.asm just stores the CC). Drives the\n"
-                "whole-mix master EQ in josie (ch15 sweeps CC6).",
-                "osc-noise + LFO-S&H seed from rdtsc (== 0 under the\n"
-                "deterministic pinned-rdtsc convention) -- NOT the\n"
-                "2004 fixed osc-seed table {0xdeadbeef,0xbaadf00d,\n"
-                "0xd3adc0de} / libc-rand LFO sequence. PROVEN old at\n"
-                "v0 (fr08 syOscInit/syLFOInit rdtsc @0x40a..) AND v5\n"
-                "(candytron syOscInit @0x41dc99 + syLFOInit rdtsc);\n"
-                "the fixed table is a v6 addition (oscseeds in\n"
-                "synth.asm _OSC_). Decoupled from DELTA_NOISE_LCG_MSVC\n"
-                "(which only picks the LCG constants): at v5 the LCG\n"
-                "is modern but the SEED is still rdtsc->0.",
+                "2004 hpf stage would be a real extra filter)",
+                "MIDI CC6 on channel 15 also sets the master high-cut\n"
+                "hcfreq = sqr((val+1)/128). Present at v0 (fr08\n"
+                "ProcessControlChange @0x40bded) and v5 (candytron\n"
+                "\".FAKE 2 : Lowcut!\"); removed in the 2004 asm.",
+                "osc-noise seed from rdtsc (0 under the pinned-rdtsc\n"
+                "convention); 2004: fixed seed table {0xdeadbeef,\n"
+                "0xbaadf00d,0xd3adc0de}. NOT the LFO S&H seed: that\n"
+                "is rdtsc (-> 0) in every era, v6 included. Old at v0 (fr08\n"
+                "syOscInit/syLFOInit) and v5 (candytron syOscInit\n"
+                "@0x41dc99). Independent of DELTA_NOISE_LCG_MSVC.",
                 "osc mode 5 (FM sine) absent: the 2000 oscjtab\n"
-                "(@0x40a565 in the fr08 image) maps modes 5/6/7\n"
-                "to OFF -- no FM renderer exists in that binary.\n"
-                "Present by v5 (candytron .mode4). Coupled to\n"
-                "DELTA_NATIVE_FSIN for the implementation choice\n"
-                "once present (see v2core renderFMSin_v5).",
+                "(fr08 image @0x40a565) maps modes 5/6/7 to OFF.\n",
                 "channel dcf1/dcf2 DC filters absent: the v5\n"
-                "syChanProcess (genthree _viruz2a.asm == candytron\n"
-                "binary) is comp -> boost -> dist/chorus -> sends,\n"
-                "with NO DC filter stage; the dcf1 (pre-comp) and\n"
-                "dcf2 (post-dist) one-poles are 2004 additions.\n"
-                "Previously mis-bundled into DELTA_NO_COMP_BOOST\n"
-                "(whose v1 param anchor only covers comp/boost).\n"
-                "Root cause of the josie whole-mix DC-decay\n"
-                "residual (every channel, 2nd sample of first\n"
-                "note).",
-                "voice pool is 16, not bigger. The pool size is\n"
-                "the first VALUE-typed era difference (16/32/64\n"
-                "across builds), expressed as two composed bool\n"
-                "rows -- see voicePoolSize() below. When a dense\n"
-                "song saturates the period pool, the old engine\n"
-                "STEALS the oldest gate-off voice where a bigger\n"
-                "pool opens a fresh one: allocation choices (and\n"
-                "thus steal-cut release tails + reused-voice\n"
-                "state) diverge. Root cause of the flybye 66.42s\n"
-                "divergence (first >16-voice moment of the song;\n"
-                "alloc trace: 2001 steals slot 10, the 64-voice\n"
-                "port opened voice 16).",
-                "voice pool is 32, not 64. Both v5 binaries agree\n"
-                "(unlike the osc trio) so the format proxy is\n"
-                "clean at this flip; 64 is the 2004 value.",
-                "the CHANNEL mod matrix applies ONLY sources < 8\n"
-                "-- velocity (0) + ctl1..7 (1..7). Sources >= 8\n"
-                "(aenv/env2, lfo1/lfo2, note) are voice-PRIVATE and\n"
-                "have no channel-level meaning, so the old store\n"
-                "skips them for channel params. PROVEN old at v3\n"
-                "(fr014 syChanSet @0x40fe39 `cmp al,8; jae`) AND v4\n"
-                "(fr019 @0x429900, same `cmp al,8; jae` after the\n"
-                "dest-range cmp al,0x39/0x52). The modern-core store\n"
-                "(v5 brullwurfel: no such range/source check) applies\n"
-                "ALL sources -- proven by the bit-exact v5/v6 corpus\n"
-                "(pzero/zeitmaschine/debris/kkrieger6 carry source>=8\n"
-                "channel mods and only stay bit-exact if applied).\n"
-                "Build-date proxy at v5 like the osc/player rows\n"
-                "(early-v5 old-core fr-022 would still skip). Root\n"
-                "cause of the fr-014 v3 ch8 ~5x divergence: aenv ->\n"
-                "comp.outgain pushed makeup 98->128 (3.7x extra) plus\n"
-                "lfo1 -> chorus.amount, both wrongly applied.",
-                "the render-time channel-15 -> Ronan (speech\n"
-                "vocal-tract) routing. OLD (early eras): ch15 is an\n"
-                "ordinary music channel, never passed through Ronan.\n"
-                "The year-2000 fr08 core (v0) inits Ronan but its\n"
-                "render makes NO ronan calls (C1 harness), and a\n"
-                "Ronan-OFF build is bit-exact to the C1 oracle --\n"
-                "fr08's ch15 carries music (an F3 layer entering at\n"
-                "1:58) that the unconditional routing silenced by\n"
-                "running it through the idle vocal tract. NEW (v5+):\n"
-                "ch15 -> ronanCBProcess, so candytron/kkrieger\n"
-                "speech articulates."
+                "syChanProcess is comp -> boost -> dist/chorus ->\n"
+                "sends with no DC filter stage.",
+                "voice pool is 16, not bigger. With DELTA_POLY_32\n"
+                "this gives the pool size 16/32/64 (voicePoolSize()).\n"
+                "A dense song saturating the period pool makes the\n"
+                "old engine steal the oldest gate-off voice where a\n"
+                "bigger pool opens a fresh one.\n",
+                "voice pool is 32, not 64 (the 2004 value).",
+                "the channel mod matrix applies only sources < 8\n"
+                "(velocity, ctl1..7); voice-private sources >= 8\n"
+                "(aenv/env2, lfo, note) are skipped. Old through v5:\n"
+                "fr014 syChanSet @0x40fe39, fr019 @0x429900,\n"
+                "candytron @0x41f741, kkrieger @0x449d8b, all\n"
+                "`cmp al,8; jae`. The 2004 asm applies all sources.\n"
+                "Same loop quirk: it runs on the CHANNEL struct, so\n"
+                "source 0 (velocity) reads chan a1gain (`fld\n"
+                "[ebp+4]`; fr-027 @0x40eb03, candytron @0x41f739);\n"
+                "the v6 asm reads the voice velo.",
+                "the channel-15 -> Ronan (speech vocal tract)\n"
+                "routing. Old: ch15 is an ordinary music channel;\n"
+                "the fr08 core inits Ronan but its render makes no\n"
+                "Ronan calls. New (v5): ch15 -> ronanCBProcess.",
+                "SVF 2x-oversampled step adds fcdcoffset to input\n"
+                "but omits the `- fcdcoffset` undo on `l` in step 1.\n"
+                "PROVEN in v6 hybrid binaries (fr-052 @0x803c39,\n"
+                "ELEKTROSPACK, Short Stuff): `fld [esi]; fadd dco`\n"
+                "without `fsub dco` before `faddp st(4)`. Only\n"
+                "observable when DELTA_NO_DCOFFSET is New (so\n"
+                "dco != 0). In release2004 (synth.asm), `fsub dco`\n"
+                "was added alongside the V2DCF DC blockers.",
+                "the voice mod-matrix has no \"Note\" source. OLD: the\n"
+                "voice mod loop is `cmp al,8; jae X; ... X: and\n"
+                "al,3; mov eax,[eax*4+tab]`, so sources 8..15 alias\n"
+                "table[src&3] = AmpEG, EG2, LFO1, LFO2 (src 12 ->\n"
+                "AmpEG, 13 -> EG2, 14 -> LFO1, 15 -> LFO2). NEW:\n"
+                "src >= 12 is Note = 2*(note-48).",
+                "LFO sample&hold uses the MSVC LCG (214013/2531011) +\n"
+                "low-16 extraction. Split from NOISE_LCG_MSVC: the\n"
+                "brullwurfel build has the old LCG in the osc noise\n"
+                "but the 2004 one in the LFO S&H.",
+                "Ronan's CC4 text-select reset zeroes the whole\n"
+                "sequencer/DSP state (memset). Old: candytron `rep\n"
+                "stosd` 0x5b dwords @0x1445d, kkrieger, 12dolls, ino,\n"
+                "Werkkzeug3 hybrids, VSTi 1.0. New: the LIGHT reset\n"
+                "of the public V2 1.5 core (applied mediocrity\n"
+                "@0x418229): res[] defs re-pointed, \"off\" frames\n"
+                "rebuilt at the current pitch, curp1=curp2=18,\n"
+                "spos=4; wait4on/wait4off, framecount, scounter,\n"
+                "cursyl, durfactor, invdur and filter state stay.",
+                "Ronan's phoneme-transition pow(x, rank1/rank2). Old:\n"
+                "the fprem build (fyl2x; fld1; fld st1; fprem;\n"
+                "f2xm1; faddp; fscale, truncating split). New: the\n"
+                "fist build (fyl2x; fist round-to-nearest; fisub\n"
+                "fraction at PC24; f2xm1; faddp at PC24; 2^int built\n"
+                "directly)."
             };
 
-            bool isChecked = entry->deltas & (1 << i);
-            if (!(entry->overriddenDeltas & (1 << i)))
+            bool isChecked = entryDeltas & (1ull << i);
+            if (!(entryOverriddenDeltas & (1ull << i)))
             {
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, true);
                 if (ImGui::Checkbox(deltaEnums[i], &isChecked))
-                    entry->overriddenDeltas |= 1 << i;
+                    entryOverriddenDeltas |= 1ull << i;
                 ImGui::PopItemFlag();
             }
             else
@@ -286,16 +295,20 @@ namespace rePlayer
                 {
                     if (!isChecked)
                     {
-                        entry->deltas &= ~(1 << i);
-                        entry->overriddenDeltas &= ~(1 << i);
+                        entryDeltas &= ~(1ull << i);
+                        entryOverriddenDeltas &= ~(1ull << i);
                     }
                     else
-                        entry->deltas |= 1 << i;
+                        entryDeltas |= 1ull << i;
                 }
             }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
                 ImGui::Tooltip(deltaTooltips[i]);
         }
+        entry->deltas[0] = uint32_t(entryDeltas & 0xffFFffFF);
+        entry->deltas[1] = uint32_t(entryDeltas >> 32);
+        entry->overriddenDeltas[0] = uint32_t(entryOverriddenDeltas & 0xffFFffFF);
+        entry->overriddenDeltas[1] = uint32_t(entryOverriddenDeltas >> 32);
 
         uint64_t seed = entry->seed[0] | (uint64_t(entry->seed[1]) << 32);
         char buf[32] = "";
@@ -315,7 +328,7 @@ namespace rePlayer
             entry->seed[1] = uint32_t(seed >> 32);
         }
 
-        context.metadata.Update(entry, entry->value[0] == 0 && entry->value[1] == 0 && entry->value[2] == 0 && entry->value[3] == 0);
+        context.metadata.Update(entry, entry->version == 0 && entryDeltas == 0 && entryOverriddenDeltas == 0 && seed == 0);
     }
 
     int32_t ReplayV2::ms_patterns = 1;

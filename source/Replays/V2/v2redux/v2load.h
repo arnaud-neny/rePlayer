@@ -6,12 +6,12 @@
 // the canonical defaults (v2initsnd, v2initglobs). That file is the single
 // source of truth: kb's sdInit() derives the per-version patch/global sizes
 // from exactly these annotations, and v2mconv's CheckV2MVersion/ConvertV2M
-// detect and upgrade files with them. test/tablecheck.cpp includes the lab's
+// detect and upgrade files with them. test/tablecheck.cpp includes the original's
 // sounddef.h read-only and asserts every row here matches -- run it whenever
 // sounddef.h changes (it can't change: it shipped in 2004 -- the assert
 // guards OUR transcription).
 //
-// Format-version vocabulary (same as the lab):
+// Format-version vocabulary (same as the original):
 //   patch  = [params present at <=ver] [modnum:1] [modnum * 3 bytes]
 //   patchSize(ver)  = paramCount + 1 + 255*3   (sdInit's v2vsizes[] -- the
 //                     MAX size; actual stored patches use their real modnum)
@@ -177,13 +177,15 @@ struct V2LoadResult {
   unsigned char *data; // canonicalized NEWEST-layout v2m (malloc'd; caller
                        // frees). Non-null only when result == OK.
   size_t size;
+  size_t nospeechSize; // byte offset of the end of the patch block in the
+                       // original input buffer (used for sha256_nospeech).
 };
 
 // Detect the v2m format version by structural fingerprint (globals size +
 // per-patch size consistency, the CheckV2MVersion method) and canonicalize
 // value-preservingly to the v6 layout (the ConvertV2M method: era defaults
 // inserted for missing params, mod destinations remapped, MIDI verbatim).
-// v6 input canonicalizes to an identical byte image (plus the lab's 4-byte
+// v6 input canonicalizes to an identical byte image (plus the original 4-byte
 // zero tail, which ConvertV2M also appends).
 V2LoadResult v2loadCanonicalize(const void *v2m, size_t length);
 

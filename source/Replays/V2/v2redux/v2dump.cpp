@@ -3,7 +3,7 @@
 //
 // Output format by extension:
 //   .wav      IEEE-float32 stereo 44100 WAV (lossless; same bits as .f32)
-//   anything  raw interleaved stereo float32 (the lab's compare.py format)
+//   anything  raw interleaved stereo float32
 // For mp3/ogg/etc. encode the WAV externally (e.g. ffmpeg) -- the portable
 // tools stay dependency-free by design. (A live ALSA player is planned as a
 // separate tool.)
@@ -127,7 +127,7 @@ int main(int argc, char **argv)
       done += n;
     }
   } else {
-    // whole song + tail (for listening; same policy as the lab harness's
+    // whole song + tail (for listening; same policy as the original harness's
     // "auto": render while events remain, then ring the reverb/delay tail
     // out to ~1s below -90 dBFS -- or the caps -- and trim the silence)
     const float  kSilence    = 3.0e-5f;             // ~ -90 dBFS

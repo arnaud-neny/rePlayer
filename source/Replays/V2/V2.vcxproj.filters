@@ -44,6 +44,18 @@
     <ClInclude Include="v2m_pattern.h">
       <Filter>Source Files</Filter>
     </ClInclude>
+    <ClInclude Include="v2redux\v2eradb.h">
+      <Filter>Source Files\v2redux</Filter>
+    </ClInclude>
+    <ClInclude Include="v2redux\v2hostfpu_tables.h">
+      <Filter>Source Files\v2redux</Filter>
+    </ClInclude>
+    <ClInclude Include="v2redux\v2sanitize.h">
+      <Filter>Source Files\v2redux</Filter>
+    </ClInclude>
+    <ClInclude Include="v2redux\v2sha256.h">
+      <Filter>Source Files\v2redux</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ReplayV2.cpp">

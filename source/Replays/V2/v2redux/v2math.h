@@ -10,7 +10,7 @@
 // (f2xm1/fyl2x/fsin/fpatan) at ~64-bit internal precision. Each function here
 // mirrors one asm kernel's ROUNDING STRUCTURE: high-precision (double) core,
 // with explicit float32 roundings exactly where the asm rounds at PC=24.
-// Mirrored kernels (synth.asm:355-408 + the year-2000 binary, see DELTA.md):
+// Mirrored kernels (synth.asm:355-408 + the year-2000 binary):
 //   pow2f    <- asm pow2: fprem | f2xm1 | faddp(24-bit) | fscale(exact)
 //   powf24   <- asm pow:  fyl2x(64-bit) feeding the pow2 tail
 //   oscfreqi <- syOscChgPitch freq tail: fmul fci12 | pow2 | fmul base | fistp
@@ -21,7 +21,7 @@
 // Accuracy: double cores are accurate to ~2^-55 (vs the x87's ~2^-64), so the
 // float32-rounded results match the x87's in all but ties closer than 2^-30
 // ULP -- expected a handful of 1-ULP flips per song, identical on every host,
-// covered by the published epsilon (design D4).
+// covered by the published epsilon.
 //
 // Allowed <math.h> usage (exact / correctly-rounded BY DEFINITION, therefore
 // deterministic everywhere): ldexp(f), frexp, trunc(f), floor(f), fmod(f),
@@ -32,9 +32,61 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <fenv.h>
+#include <float.h>
+#ifdef _MSC_VER
+#include <intrin.h>
+#pragma fenv_access(on)   // fesetround is used below (RneScope) and in v2core.cpp
+#define V2_COMPILER_BARRIER() _ReadWriteBarrier()
+#else
+#define V2_COMPILER_BARRIER() asm volatile("" ::: "memory")
+#endif
 
 namespace v2redux {
 namespace vm {
+// --- RZ render mode (Era::renderFpu chop) ----------------------------------
+// g_rz is set by the synth entry points (RenderFpuScope in v2core.cpp) while
+// the SSE rounding mode is round-toward-zero, emulating the x87 under CW
+// 0x0c3f (PC24 + chop). Everything below is a no-op when g_rz is false.
+//  * mulf24/addf24: (float)(double op) -- exact under RZ, since
+//    trunc24(trunc53(x)) == trunc24(x); the Veltkamp/TwoSum forms need RNE.
+//  * the double cores (exp2/log2/sin/cos/atan) are accuracy-engineered for RNE
+//    and run under an RneScope (lrint also follows the mode).
+inline thread_local bool g_rz = false;
+// --- xr: the "x87 register" type (RENDERFPU_PC64_CHOP) ------------------------
+// ino's render CW is PC64 + chop: every value that stays in an x87 register
+// between two m32 stores carries a 64-bit mantissa, truncated at every op.
+// xr is that register: long double where it IS the x87 80-bit format (x86
+// GCC/Clang, LDBL_MANT_DIG==64) -- the compiler emits the same fadd/fmul under
+// the same CW, bit-exact -- and double elsewhere (MSVC x64, ARM, or
+// -DV2_FORCE_XR_DOUBLE: an approximation of the 64-bit mantissa; measured on
+// ino over 405 s: max|d| 4.3e-7, 0.34% of the finite samples differ). The xr code paths do arithmetic in xr
+// and cast to float only where the asm stores m32 (fstp dword): the cast is a
+// chop under RZ, like the store.
+#if (defined(__GNUC__) || defined(__clang__)) && (defined(__i386__) || defined(__x86_64__)) && LDBL_MANT_DIG == 64 && !defined(V2_FORCE_XR_DOUBLE)
+typedef long double xr;
+#define V2_XR_EXACT 1
+inline unsigned short x87GetCw() { unsigned short cw; asm volatile("fnstcw %0" : "=m"(cw) :: "memory"); return cw; }
+inline void x87SetCw(unsigned short cw) { asm volatile("fldcw %0" :: "m"(cw) : "memory"); }
+inline void x87ClearEx() { asm volatile("fnclex" ::: "memory"); }
+inline unsigned short x87Status() { unsigned short sw; asm volatile("fnstsw %0" : "=m"(sw) :: "memory"); return sw; }
+#else
+typedef double xr;
+#define V2_XR_EXACT 0
+// No x87 here. The reverb's fstsw UE test (any m32 store that went tiny+inexact
+// since fnclex) is emulated with the C99 sticky underflow flag, which the
+// double->float stores raise the same way (tininess is judged after rounding
+// instead of before, a difference at the exact denormal boundary only).
+inline unsigned short x87GetCw() { return 0; }
+inline void x87SetCw(unsigned short) {}
+inline void x87ClearEx() { V2_COMPILER_BARRIER(); feclearexcept(FE_UNDERFLOW); V2_COMPILER_BARRIER(); }
+inline unsigned short x87Status() { V2_COMPILER_BARRIER(); return fetestexcept(FE_UNDERFLOW) ? 0x10 : 0; }
+#endif
+struct RneScope {            // run a double core under round-to-nearest
+  int old; bool on;
+  RneScope() : old(0), on(g_rz) { if (on) { old = fegetround(); fesetround(FE_TONEAREST); V2_COMPILER_BARRIER(); } }
+  ~RneScope() { if (on) { V2_COMPILER_BARRIER(); fesetround(old); } }
+};
 
 // ---------------------------------------------------------------------------
 // generated constants (test/gen_constants.py, decimal 60-digit)
@@ -182,6 +234,7 @@ static const float kFci12 = 0.083333333333f;
 // 2^r for r in (-1, 1): table 2^(k/32) (double-double) * poly(2^t-1), |t|<=1/64
 inline double exp2Core(double r)
 {
+  RneScope rne_;
   int k = (int)lrint(r * 32.0);            // -32..32
   double t = r - (double)k * 0.03125;      // exact (Sterbenz)
   double q = t * (kExp2m1C[0] + t * (kExp2m1C[1] + t * (kExp2m1C[2] +
@@ -193,21 +246,27 @@ inline double exp2Core(double r)
   return ldexp(m, (kk >> 5) - 1);          // exact scale
 }
 
-// log2(x) for finite float x > 0, absolute error ~2^-55
-inline double log2Core(float xf)
+// log2(x) for finite double x > 0, absolute error ~2^-55
+inline double log2CoreD(double x)
 {
+  RneScope rne_;
   int ex;
-  double m = frexp((double)xf, &ex);       // m in [0.5, 1)
+  double m = frexp(x, &ex);       // m in [0.5, 1)
   m *= 2.0;
   ex -= 1;                                 // m in [1, 2)
   int j = (int)lrint((m - 1.0) * 32.0);    // 0..32
   double Tj = 1.0 + (double)j * 0.03125;   // exact
   double s = (m - Tj) / (m + Tj);          // |s| <= ~1/128
   double s2 = s * s;
-  double p = kTwoOverLn2 * s * (1.0 + s2 * (1.0 / 3.0 + s2 * (1.0 / 5.0 +
-             s2 * (1.0 / 7.0))));          // 2*atanh(s)/ln2
+  // series terms are literals (1/3, 1/5, 1/7 rounded to nearest): under
+  // -frounding-math a literal division is not folded and would run in whatever
+  // mode the caller has (the RZ render scope).
+  double p = kTwoOverLn2 * s * (1.0 + s2 * (0.3333333333333333 + s2 * (0.2 +
+             s2 * 0.14285714285714285)));  // 2*atanh(s)/ln2
   return (double)ex + (kLog2Tab[j][0] + (p + kLog2Tab[j][1]));
 }
+// the same for a finite float x > 0
+inline double log2Core(float xf) { return log2CoreD((double)xf); }
 
 inline double sinPoly(double t)            // |t| <= pi/4
 {
@@ -226,6 +285,7 @@ inline double cosPoly(double t)            // |t| <= pi/4
 // |x| ~ 1e6), absolute error ~2^-55
 inline double sinCore(double x)
 {
+  RneScope rne_;
   int n = (int)lrint(x * kTwoOverPi);
   double t = x - (double)n * kPio2A;
   t -= (double)n * kPio2B;
@@ -239,10 +299,18 @@ inline double sinCore(double x)
   }
 }
 
+// fsin; fmul g -- the year-2000 sine oscillator (syOscRender @0x40a646): the
+// unrounded 64-bit fsin result feeds the gain multiply. Computed as one double
+// product rounded to float: matches the x87 single float32 rounding except at
+// near-ties (sinCore is ~2^-55 accurate vs x87's 2^-64; the product is rounded
+// to 53 then 24 bits). Verified empirically against the binaries.
+inline float sinMulf24(float x, float g) { return (float)((double)g * sinCore((double)x)); }
+
 // cos(x) = sin(x + pi/2): same reduction, quadrant shifted by one. Computed
 // directly (no pi/2 add) so it shares sinCore's determinism / accuracy.
 inline double cosCore(double x)
 {
+  RneScope rne_;
   int n = (int)lrint(x * kTwoOverPi);
   double t = x - (double)n * kPio2A;
   t -= (double)n * kPio2B;
@@ -256,19 +324,21 @@ inline double cosCore(double x)
   }
 }
 
-inline double atan01(double a)             // 0 <= a <= 1
+inline double atan01(double a)             // 0 <= a <= 1 (callers hold the RneScope)
 {
   int j = (int)lrint(a * 8.0);             // 0..8
   double c = (double)j * 0.125;            // exact
   double t = (a - c) / (1.0 + a * c);      // |t| <= 1/16
   double w = t * t;
-  double p = t + t * w * (-1.0 / 3.0 + w * (1.0 / 5.0 + w * (-1.0 / 7.0 +
-             w * (1.0 / 9.0 + w * (-1.0 / 11.0)))));
+  // -1/3, 1/5, -1/7, 1/9, -1/11 as nearest-rounded literals (see log2Core)
+  double p = t + t * w * (-0.3333333333333333 + w * (0.2 + w * (-0.14285714285714285 +
+             w * (0.1111111111111111 + w * (-0.09090909090909091)))));
   return kAtanTab[j][0] + (p + kAtanTab[j][1]);
 }
 
 inline double atanCore(double x)           // any finite x
 {
+  RneScope rne_;                           // covers 1.0/a and the pi/2 recombination too
   double a = fabs(x);
   double r;
   if (a > 1.0)
@@ -290,6 +360,121 @@ inline float pow2f(float y)
   double r = (double)y - (double)yi;       // exact, in (-1, 1)
   float m24 = (float)exp2Core(r);          // the faddp PC=24 rounding
   return ldexpf(m24, (int)yi);             // exact (single rounding if subnormal)
+}
+
+// --- xr (PC64 chop) transcendental/convert helpers ---------------------------
+// The asm's pow2 tail (fld1; fld st1; fprem; f2xm1; faddp; fscale; fstp st1)
+// at a 64-bit mantissa. Where xr is the x87 long double the real instructions
+// run (bit-exact incl. the chop rounding of f2xm1/faddp, same CPU family as the
+// oracle); elsewhere a double core approximates it (~2^-53 relative).
+// The portable (double) models of the x87 sequences, always compiled so
+// test/mathcheck can compare them against the real instructions on x86.
+inline double xrPow2Dbl(double d)
+{
+  RneScope rne_;                           // exp2Core's contract: run under RNE
+  double di = trunc(d);
+  return ldexp(exp2Core(d - di), (int)di);
+}
+inline double xrAtanDbl(double y) { return atanCore(y); } // the port's own core, never libm
+
+inline xr xrPow2(xr x)
+{
+#if V2_XR_EXACT
+  xr r = x;
+  asm volatile("fld1\n\tfld %%st(1)\n\tfprem\n\tf2xm1\n\tfaddp\n\tfscale\n\tfstp %%st(1)"
+               : "+t"(r) :: "st(1)", "st(2)");
+  return r;
+#else
+  return (xr)xrPow2Dbl((double)x);
+#endif
+}
+
+// fldpi at the current RC (chop: the round-down 64-bit pi, ...C234).
+inline xr xrPi()
+{
+#if V2_XR_EXACT
+  xr r; asm volatile("fldpi" : "=t"(r)); return r;
+#else
+  return (xr)3.14159265358979323846264338327950288L;
+#endif
+}
+
+// fld1; fpatan: atan(y) at register width (chop).
+inline xr xrAtan(xr y)
+{
+#if V2_XR_EXACT
+  xr r = y;
+  asm volatile("fld1\n\tfpatan" : "+t"(r) :: "st(1)");
+  return r;
+#else
+  return (xr)xrAtanDbl((double)y);
+#endif
+}
+
+// fmod at register width: fprem's exact remainder (fmod is exact, so fmodl and
+// fprem agree; the long double overload is named explicitly, not left to C++
+// overload resolution).
+inline xr xrFmod(xr x, xr y)
+{
+#if V2_XR_EXACT
+  return fmodl(x, y);
+#else
+  return fmod(x, y);
+#endif
+}
+
+// fistp under RC=chop: truncation; out of range / NaN -> integer indefinite.
+inline int32_t xrFistp(xr v)
+{
+  if (!(v > (xr)-2147483649.0 && v < (xr)2147483648.0))
+    return (int32_t)0x80000000;
+  return (int32_t)v;
+}
+
+// fsqrt at the x87 register width (chop under the render CW).
+inline xr xrSqrt(xr v)
+{
+#if V2_XR_EXACT
+  xr r = v;
+  asm volatile("fsqrt" : "+t"(r));
+  return r;
+#else
+  return (xr)sqrt((double)v);
+#endif
+}
+
+// fcos at the x87 register width (unrounded under the render CW).
+inline xr xrFcos(xr v)
+{
+#if V2_XR_EXACT
+  xr r = v;
+  asm volatile("fcos" : "+t"(r));
+  return r;
+#else
+  return (xr)cosCore((double)v);
+#endif
+}
+
+// fldl2e at the current RC (chop: the round-down 64-bit log2(e)).
+inline xr xrL2e()
+{
+#if V2_XR_EXACT
+  xr r; asm volatile("fldl2e" : "=t"(r)); return r;
+#else
+  return (xr)1.4426950408889634073599246810018921L;
+#endif
+}
+
+// fyl2x: y * log2(x) at register width (the asm pow's first half).
+inline xr xrFyl2x(xr y, xr x)
+{
+#if V2_XR_EXACT
+  xr r = x;
+  asm volatile("fyl2x" : "+t"(r) : "u"(y) : "st(1)");
+  return r;
+#else
+  return y * (xr)log2CoreD((double)x);
+#endif
 }
 
 // asm pow (synth.asm:399): base^e via fyl2x (64-bit) feeding the pow2 tail.
@@ -325,6 +510,14 @@ inline int32_t oscfreqi(float pno, float base)
 // fld1; fpatan -- the year-2000 native atan (overdrive waveshaper)
 inline float atanf24(float x) { return (float)atanCore((double)x); }
 
+// fld1; fpatan; fmul g -- the year-2000 overdrive render (syDistRenderMono
+// @0x40ab88). fpatan's 64-bit result stays UNROUNDED in the register when the
+// fmul consumes it, so the x87 rounds the product to float32 once; going
+// through atanf24() first double-rounds. This helper matches the x87 except at
+// near-ties (atanCore ~2^-55 vs x87 2^-64; product rounded to 53 then 24 bits).
+// Verified empirically against the genuine binary.
+inline float atanMulf24(float x, float g) { return (float)((double)g * atanCore((double)x)); }
+
 // fsin -- the year-2000 native sine (osc sine / LFO). Host fsin was
 // CPU-vendor-dependent; this fixed implementation is the portable reference.
 inline float sinf24(float x) { return (float)sinCore((double)x); }
@@ -338,6 +531,87 @@ inline float cosf24(float x) { return (float)cosCore((double)x); }
 inline float odGain2(float p1g, float gain1)
 {
   return (float)((double)p1g / atanCore((double)gain1));
+}
+
+
+// ---------------------------------------------------------------------------
+// single-rounding float ops with a double (qword) operand
+// ---------------------------------------------------------------------------
+// The asm does `fmul/fadd qword [const]` on the x87 at PC=24: the EXACT result
+// of (float op double) is rounded ONCE to 24 bits. Writing it as
+// (float)((double)a OP c) rounds twice (to 53 bits, then 24) and is wrong
+// whenever the double lands exactly on a float midpoint while the exact value
+// does not (measured: 33 of 251M fastatan inputs, <=2 ULP).
+//
+// These helpers compute the exact result as an unevaluated sum s+e of doubles
+// (error-free transforms, plain double +,-,* only -- no fma, no long double, no
+// fenv), then round once: (float)s is correct unless s is exactly a float
+// midpoint and e != 0, in which case the neighbour on e's side is chosen.
+// Requires round-to-nearest-even double arithmetic without excess precision
+// (SSE2 / aarch64 / MSVC x64; not x87 FPU codegen). Overflow and denormals
+// are handled; non-finite inputs fall through to (float)s.
+//
+// Overflow/denormal handling follows IEEE *float* (8-bit exponent), not the x87
+// register's 15-bit exponent: a result beyond FLT_MAX rounds to inf here, where
+// the real FPU would hold it unrounded until stored. Irrelevant for the call
+// sites' ranges (fastatan/fastsin operands are far from either end). A result
+// at or past the FLT_MAX/2^128 midpoint (2^128 - 2^103) rounds to inf, below it
+// to FLT_MAX; the midpoint itself ties to even, i.e. inf.
+
+namespace detail {
+inline uint64_t d2u(double d) { union { double d; uint64_t u; } x; x.d = d; return x.u; }
+
+// round the exact value s+e (|e| <= half ulp of s) to float, once.
+inline float roundOnce(double s, double e)
+{
+  float f = (float)s;
+  if (!(e > 0.0 || e < 0.0)) return f; // exact (or NaN): nothing to fix
+  double fd = (double)f;
+  if (fd == s) return f;               // s representable; e is below tie range
+  double as = fabs(s);
+  // (float)s overflowed to inf: only the exact FLT_MAX/2^128 midpoint can still
+  // round back to FLT_MAX (when e pulls it below); any other |s| beyond range
+  // is already past the midpoint, so the bit-pattern test below must not run.
+  if (f == INFINITY || f == -INFINITY)
+    if (as != 340282356779733661637539395458142568448.0) return f;  // 2^128 - 2^103
+  bool mid;
+  if (as < 1.17549435082228751e-38)    // float denormal range: grid is 2^-149
+  {
+    double t = ldexp(as, 149);
+    mid = (t - floor(t)) == 0.5;
+  }
+  else                                 // normal: double has 29 more bits than float
+    mid = (d2u(s) & 0x1FFFFFFFull) == 0x10000000ull;
+  if (!mid) return f;
+  if (e > 0.0) return fd < s ? nextafterf(f, INFINITY) : f;  // want upper neighbour
+  return fd > s ? nextafterf(f, -INFINITY) : f;              // want lower neighbour
+}
+} // namespace detail
+
+// round_to_float(a * c) with a single rounding
+inline float mulf24(float a, double c)
+{
+  if (g_rz) return (float)((double)a * c);   // RZ: trunc(trunc53(x)) == trunc24(x)
+  // Veltkamp split: c = ch + cl, ch has <=26 bits, cl <=26 bits, so a*ch and
+  // a*cl (24-bit a) are each exact in double.
+  double t = c * 134217729.0;          // 2^27+1
+  double ch = t - (t - c);
+  double cl = c - ch;
+  double p1 = (double)a * ch, p2 = (double)a * cl;
+  double s = p1 + p2;                  // Fast2Sum: |p1| >= |p2| holds (ch dominates)
+  double e = p2 - (s - p1);
+  return detail::roundOnce(s, e);
+}
+
+// round_to_float(a + c) with a single rounding
+inline float addf24(float a, double c)
+{
+  if (g_rz) return (float)((double)a + c);
+  double ad = (double)a;
+  double s = ad + c;                   // TwoSum
+  double bb = s - ad;
+  double e = (ad - (s - bb)) + (c - bb);
+  return detail::roundOnce(s, e);
 }
 
 } // namespace vm
