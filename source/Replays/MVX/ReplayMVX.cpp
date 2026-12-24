@@ -1,15 +1,11 @@
 #include "ReplayMVX.h"
 
 #include <Core/String.h>
-#include <Thread/Thread.h>
 #include <ReplayDll.h>
-#include <RePlayer/Version.h>
 
-#ifdef _DEBUG
-#include <filesystem>
-#endif
-
-#include <chrono>
+#include "MVX/src/mvxInstance.h"
+#include "MVX/src/mvxMachine.h"
+extern mvxMachine** mvxSystem_Machines;
 
 namespace rePlayer
 {
@@ -17,7 +13,8 @@ namespace rePlayer
         .replayId = eReplay::MVX,
         .name = "Conspiracy's MVX Synth",
         .extensions = "mvm",
-        .about = "Conspiracy's MVX Synth\nCopyright (c) 2010-2023 Gargaj",
+        .about = "Conspiracy's MVX Synth\nCopyright (c) 2010-2023 Gargaj"
+            "\nCopyright (c) 2026 Reverse engineered by Arnaud Neny & Claude from original library",
         .load = ReplayMVX::Load
     };
 
@@ -31,163 +28,95 @@ namespace rePlayer
             return nullptr;
         stream->Seek(0, io::Stream::kSeekBegin);
 
-        // prepare bridge
-        char id[9];
-        sprintf(id, "%08X", uint32_t(std::chrono::system_clock::now().time_since_epoch().count()));
-
-        auto hFileMapping = core::Scope([&]()
+        auto data = stream->Read();
+        auto* instance = mvxInstance_Create();
+        if (mvxSystem_LoadMusic(instance, pCast<char>(data.Items()), data.NumItems()))
         {
-            char txt[1024];
-            core::sprintf(txt, SHARED_MEMORY_FORMAT, id);
-            return CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(SharedMemory), txt);
-        }, [](auto data) { if (data) CloseHandle(data); });
-        if (!hFileMapping)
-            return nullptr;
-
-        auto sharedMemory = core::Scope([&]() { return (SharedMemory*)MapViewOfFile(hFileMapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(SharedMemory)); },
-            [](auto data) { if (data) UnmapViewOfFile(data); });
-        if (!sharedMemory)
-            return nullptr;
-
-        auto hRequestEvent = core::Scope([&]()
-        {
-            char txt[1024];
-            core::sprintf(txt, REQUEST_EVENT_FORMAT, id);
-            return CreateEventA(nullptr, FALSE, FALSE, txt);
-        }, [](auto data) { if (data) CloseHandle(data); });
-        if (!hRequestEvent)
-            return nullptr;
-
-        auto hResponseEvent = core::Scope([&]()
-        {
-            char txt[1024];
-            core::sprintf(txt, RESPONSE_EVENT_FORMAT, id);
-            return CreateEventA(nullptr, FALSE, FALSE, txt);
-        }, [](auto data) { if (data) CloseHandle(data); });
-        if (!hResponseEvent)
-            return nullptr;
-
-        // initialize memory bridge
-        sharedMemory->isQuitRequested = false;
-        sharedMemory->isRestartRequested = false;
-        sharedMemory->hasFailed = false;
-        sharedMemory->bankIndex = 0;
-        sharedMemory->songSize = uint32_t(stream->GetSize());
-
-        STARTUPINFOA si = { sizeof(si) };
-        PROCESS_INFORMATION pi = {};
-
-#ifdef _DEBUG
-        char* pgrPath;
-        _get_pgmptr(&pgrPath);
-        std::string bridgePath;
-        {
-            auto path = std::filesystem::path(pgrPath).remove_filename() / "replays" REPLAYER_OS_STUB / "MVX\\MVXBridge.exe";
-            path = path.lexically_normal();
-            bridgePath = path.generic_string();
+            mvxMixer_Init(instance);
+            return new ReplayMVX(instance, stream);
         }
-        auto* bridgePathStr = bridgePath.c_str();
-#else
-        const char* bridgePathStr = "replays" REPLAYER_OS_STUB "\\MVX\\MVXBridge.exe";
-#endif
-
-        if (CreateProcessA(bridgePathStr, id, nullptr, nullptr, TRUE, 0, nullptr, nullptr, &si, &pi))
-        {
-            for (uint32_t offset = 0; offset < sharedMemory->songSize;)
-            {
-                uint32_t toRead = Min(uint32_t(sizeof(sharedMemory->songData)), sharedMemory->songSize - offset);
-                stream->Read(sharedMemory->songData, toRead);
-                SetEvent(hRequestEvent);
-                offset += toRead;
-                while (WaitForSingleObject(hResponseEvent, 0) != WAIT_OBJECT_0)
-                {
-                    // check if the bridge has failed
-                    if (WaitForSingleObject(pi.hProcess, 0) == WAIT_OBJECT_0)
-                    {
-                        CloseHandle(pi.hProcess);
-                        CloseHandle(pi.hThread);
-
-                        return nullptr;
-                    }
-                    core::thread::Yield();
-                }
-            }
-            if (sharedMemory->hasFailed)
-                return nullptr;
-            return new ReplayMVX(pi.hProcess, pi.hThread, hFileMapping.Detach(), hRequestEvent.Detach(), hResponseEvent.Detach(), sharedMemory.Detach());
-        }
-
+        mvxInstance_Destroy(instance);
         return nullptr;
     }
 
     ReplayMVX::~ReplayMVX()
     {
-        m_sharedMemory->isQuitRequested = true;
-        SetEvent(m_hRequestEvent);
-
-        WaitForSingleObject(m_hProcess, INFINITE);
-
-        CloseHandle(m_hProcess);
-        CloseHandle(m_hThread);
-
-        UnmapViewOfFile(m_sharedMemory);
-        CloseHandle(m_hFileMapping);
-        CloseHandle(m_hRequestEvent);
-        CloseHandle(m_hResponseEvent);
+        mvxInstance_Destroy(m_instance);
     }
 
-    ReplayMVX::ReplayMVX(void* hProcess, void* hThread, void* hFileMapping, void* hRequestEvent, void* hResponseEvent, SharedMemory* sharedMemory)
+    ReplayMVX::ReplayMVX(mvxInstance* instance, io::Stream* stream)
         : Replay(eExtension::_mvm, eReplay::MVX)
-        , m_hProcess(hProcess)
-        , m_hThread(hThread)
-        , m_hFileMapping(hFileMapping)
-        , m_hRequestEvent(hRequestEvent)
-        , m_hResponseEvent(hResponseEvent)
-        , m_sharedMemory(sharedMemory)
+        , m_stream(stream)
+        , m_instance(instance)
     {}
 
     uint32_t ReplayMVX::Render(StereoSample* output, uint32_t numSamples)
     {
-        auto remainingSamples = numSamples;
-        while (remainingSamples)
+        if (m_state == State::HasEnded)
         {
-            if (mNumSamples == 0)
+            m_state = State::IsEndingAgain;
+            return 0;
+        }
+        else if (m_state == State::IsEndingAgain)
+        {
+            // loop with only 8 seconds, to manage echo (if any)
+            numSamples = Min(numSamples, uint32_t(Max(0, MVX_SAMPLERATE * 8 - m_extraSamples)));
+            if (numSamples == 0)
             {
-                if (m_sharedMemory->bank[m_sharedMemory->bankIndex ^ 1].hasLooped)
-                {
-                    if (remainingSamples == numSamples)
-                        m_sharedMemory->bank[m_sharedMemory->bankIndex ^ 1].hasLooped = false;
-                    break;
-                }
-
-                // stability issues with MVX
-                if (WaitForSingleObject(m_hResponseEvent, 1000) != WAIT_OBJECT_0)
-                    break;
-
-                mNumSamples = 1024;
-                m_sharedMemory->bankIndex ^= 1;
-                SetEvent(m_hRequestEvent);
+                m_extraSamples = 0;
+                return 0;
             }
-            auto toCopy = Min(mNumSamples, remainingSamples);
-            auto index = 1024 - mNumSamples;
-            memcpy(output, m_sharedMemory->bank[m_sharedMemory->bankIndex ^ 1].samples + index * 2, sizeof(float) * toCopy * 2);
-            mNumSamples -= toCopy;
-            remainingSamples -= toCopy;
-            output += toCopy;
+            m_extraSamples += numSamples;
         }
 
+        auto remainingSamples = numSamples;
+        do
+        {
+            if (m_numSamples == 0)
+            {
+                for (int i = 0; i < m_instance->NumMachines; ++i)
+                {
+                    if (m_instance->priv->machines[i])
+                        m_instance->priv->machines[i]->Tick();
+                }
+                if (m_instance->MasterTick < m_instance->NumMasterTicks)
+                {
+                    if (m_instance->MasterSeq[m_instance->MasterTick] != 0xFF)
+                        m_instance->MasterVolume = m_instance->MasterSeq[m_instance->MasterTick];
+                    if (m_instance->TPBSeq[m_instance->MasterTick] != 0xFF)
+                        m_instance->TPB = m_instance->TPBSeq[m_instance->MasterTick];
+                    if (m_instance->BPMSeq[m_instance->MasterTick] != 0xFF)
+                        m_instance->BPM = m_instance->BPMSeq[m_instance->MasterTick];
+                    m_instance->SamplesPerTick = (60 * MVX_SAMPLERATE) / (m_instance->TPB * m_instance->BPM);
+                }
+                m_instance->MasterTick++;
+                m_numSamples = m_instance->SamplesPerTick;
+
+                if (m_instance->MasterTick == m_instance->SongLength)
+                {
+                    m_state = remainingSamples == numSamples ? State::IsEndingAgain : State::HasEnded;
+                    break;
+                }
+            }
+
+            int toRender = m_numSamples < remainingSamples ? m_numSamples : remainingSamples;
+            mvxMixer_Render(m_instance, pCast<float>(output), toRender);
+            output += toRender;
+
+            m_numSamples -= toRender;
+            remainingSamples -= toRender;
+        } while (remainingSamples);
         return numSamples - remainingSamples;
     }
 
     void ReplayMVX::ResetPlayback()
     {
-        WaitForSingleObject(m_hResponseEvent, INFINITE);
-
-        m_sharedMemory->isRestartRequested = true;
-        m_sharedMemory->bankIndex = 0;
-        mNumSamples = 0;
-
-        SetEvent(m_hRequestEvent);
+        auto data = m_stream->Read();
+        mvxSystem_LoadMusic(m_instance, pCast<char>(data.Items()), data.NumItems());
+        m_state = State::IsPlaying;
+        m_extraSamples = 0;
+        m_numSamples = 0;
+        mvxMixer_Init(m_instance);
     }
 
     void ReplayMVX::ApplySettings(const CommandBuffer /*metadata*/)
@@ -198,7 +127,22 @@ namespace rePlayer
 
     uint32_t ReplayMVX::GetDurationMs() const
     {
-        return m_sharedMemory->songDuration;
+        m_instance->MasterTick = 0;
+        int64_t totalSamples = 0;
+        for (int i = 0; i < m_instance->SongLength; ++i)
+        {
+            if (m_instance->MasterTick < m_instance->NumMasterTicks)
+            {
+                if (m_instance->TPBSeq[m_instance->MasterTick] != 0xFF)
+                    m_instance->TPB = m_instance->TPBSeq[m_instance->MasterTick];
+                if (m_instance->BPMSeq[m_instance->MasterTick] != 0xFF)
+                    m_instance->BPM = m_instance->BPMSeq[m_instance->MasterTick];
+            }
+            totalSamples += (60 * MVX_SAMPLERATE) / (m_instance->TPB * m_instance->BPM);
+            m_instance->MasterTick++;
+        }
+        m_instance->MasterTick = 0;
+        return uint32_t((totalSamples * 1000ll) / MVX_SAMPLERATE);
     }
 
     uint32_t ReplayMVX::GetNumSubsongs() const
@@ -216,7 +160,7 @@ namespace rePlayer
         std::string info;
         info = "2 channels\nMVM: ";
         char buf[32];
-        sprintf(buf, "%u machine%c", m_sharedMemory->numMachines, m_sharedMemory->numMachines > 1 ? 's' : ' ');
+        sprintf(buf, "%u machine%c", m_instance->NumMachines, m_instance->NumMachines > 1 ? 's' : ' ');
         info += buf;
         info += "\nConspiracy's MVX Synth";
         return info;

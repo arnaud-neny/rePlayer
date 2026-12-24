@@ -1,0 +1,16 @@
+op_new ??2@YAPAXI@Z
+op_newa ??_U@YAPAXI@Z
+op_del ??3@YAXPAXI@Z
+op_dela ??_V@YAXPAX@Z
+my_memset _memset
+my_memcpy _memcpy
+my_floor _floor
+fake_acmDriverEnum _acmDriverEnum@12
+fake_acmDriverOpen _acmDriverOpen@12
+fake_acmDriverClose _acmDriverClose@8
+fake_acmMetrics _acmMetrics@12
+fake_acmFormatEnumA _acmFormatEnumA@20
+fake_acmStreamOpen _acmStreamOpen@32
+fake_acmStreamPrepareHeader _acmStreamPrepareHeader@12
+fake_acmStreamClose _acmStreamClose@8
+fake_acmStreamConvert _acmStreamConvert@12

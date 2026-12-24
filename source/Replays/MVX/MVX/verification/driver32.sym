@@ -1,0 +1,17 @@
+drv_LoadMusic ?mvxSystem_LoadMusic@@YIHPADH@Z
+drv_MixerInit ?mvxMixer_Init@@YIXXZ
+drv_Render ?mvxMixer_Render@@YIXPAMH@Z
+drv_Clip ?mvxSystem_ClipBuffer@@YIXPAMPAFH@Z
+drv_NumMachines ?mvxSystem_NumMachines@@3HA
+drv_Machines ?mvxSystem_Machines@@3PAPAVmvxMachine@@A
+drv_MasterSeq ?mvxSystem_MasterSeq@@3PAEA
+drv_TPBSeq ?mvxSystem_TPBSeq@@3PAEA
+drv_BPMSeq ?mvxSystem_BPMSeq@@3PAEA
+drv_NumMasterTicks ?mvxSystem_NumMasterTicks@@3HA
+drv_MasterTick ?mvxSystem_MasterTick@@3HA
+drv_BPM ?mvxSystem_BPM@@3HA
+drv_TPB ?mvxSystem_TPB@@3HA
+drv_SamplesPerTick ?mvxSystem_SamplesPerTick@@3HA
+drv_MasterVolume ?mvxSystem_MasterVolume@@3EA
+drv_ClipStart ?mvxSystem_ClipStart@@3PAHA
+drv_ClipEnd ?mvxSystem_ClipEnd@@3PAHA

@@ -9,15 +9,293 @@
       <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
       <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
     </Filter>
+    <Filter Include="Source Files\MVX">
+      <UniqueIdentifier>{1b89407b-e713-4f94-8f86-7bf7c84de10c}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\MVX\include">
+      <UniqueIdentifier>{cf70e3d5-c6df-4c96-979b-0ab7352a50bf}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\MVX\src">
+      <UniqueIdentifier>{ede7e634-cb21-4d6b-b5eb-3ee567cdf77c}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ReplayMVX.h">
       <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\include\mvx.h">
+      <Filter>Source Files\MVX\include</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxACMDecompress.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxCommon_Debug.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxCommon_OscTab.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxContext.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxEnvelope.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxFilter.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxInstance.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxLibC.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxMachine.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxMachineList.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_BandSaw.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_BandSaw_Osc.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_BandSaw_Track.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Bypass.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Chorus.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Comb.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Comp.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Delay.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Disto.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Drum.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_EQ.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Filter.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Flange.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Flange_B.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Formant.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Freeverb.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Glitch.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Grain.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Grain_Track.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_GrainDLS.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_GrainDLS_Track.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Monsta.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Monsta_RBJ_Filter.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Monsta_Track.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Reverb.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Sampler.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Sampler_Track.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Shaper.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Sweep.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Sweep_B.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxPlug_Sweep_B_Track.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxSongFormat.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxSystem.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxTypes.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxWin.h">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClInclude>
+    <ClInclude Include="MVX\src\mvxWin_portable.h">
+      <Filter>Source Files\MVX\src</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ReplayMVX.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="MVX\src\mvxACMDecompress.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxCommon_Debug.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxCommon_OscTab.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxEnvelope.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxFilter.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxLibC.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxMachineList.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxMixer.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_BandSaw.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_BandSaw_Osc.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_BandSaw_Track.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Chorus.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Comb.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Comp.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Delay.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Disto.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Drum.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_EQ.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Filter.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Flange.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Flange_B.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Formant.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Freeverb.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Glitch.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Grain.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Grain_Track.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_GrainDLS.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_GrainDLS_Track.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Monsta.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Monsta_RBJ_Filter.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Monsta_Track.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Reverb.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Sampler.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Sampler_Track.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Shaper.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Sweep.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Sweep_B.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxPlug_Sweep_B_Track.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxSongFormat.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxSystem.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+    <ClCompile Include="MVX\src\mvxWin_portable.cpp">
+      <Filter>Source Files\MVX\src</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="MVX\README.md">
+      <Filter>Source Files\MVX</Filter>
+    </None>
   </ItemGroup>
 </Project>

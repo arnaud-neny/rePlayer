@@ -3,7 +3,7 @@
 #include <Replay.h>
 #include <Audio/AudioTypes.h>
 
-#include "Bridge/BridgeShared.h"
+#include <mvx.h>
 
 namespace rePlayer
 {
@@ -15,7 +15,7 @@ namespace rePlayer
     public:
         ~ReplayMVX() override;
 
-        uint32_t GetSampleRate() const override { return 44100; }
+        uint32_t GetSampleRate() const override { return MVX_SAMPLERATE; }
         bool IsSeekable() const override { return false; }
 
         uint32_t Render(StereoSample* output, uint32_t numSamples) override;
@@ -31,17 +31,20 @@ namespace rePlayer
         std::string GetInfo() const override;
 
     private:
-        ReplayMVX(void* hProcess, void* hThread, void* hFileMapping, void* hRequestEvent, void* hResponseEvent, SharedMemory* sharedMemory);
+        ReplayMVX(mvxInstance* instance, io::Stream* stream);
 
     private:
-        void* m_hProcess;
-        void* m_hThread;
-        void* m_hFileMapping;
-        void* m_hRequestEvent;
-        void* m_hResponseEvent;
-        SharedMemory* m_sharedMemory;
+        SmartPtr<io::Stream> m_stream;
+        mvxInstance* m_instance;
 
-        uint32_t mNumSamples = 0;
+        enum class State
+        {
+            IsPlaying,
+            HasEnded,
+            IsEndingAgain
+        } m_state = State::IsPlaying;
+        int32_t m_extraSamples = 0;
+        uint32_t m_numSamples = 0;
     };
 }
 // namespace rePlayer
