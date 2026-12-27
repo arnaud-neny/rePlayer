@@ -16,7 +16,7 @@ namespace rePlayer
         .name = "Art Of Noise",
         .extensions = "aon",
         .about = "Art Of Noise\nCopyright (c) 2026 Daniel Collin"
-            "Ported from NostalgicPlayer by Thomas Neumann",
+            "\nPorted from NostalgicPlayer by Thomas Neumann",
         .settings = "Art Of Noise",
         .init = ReplayArtOfNoise::Init,
         .load = ReplayArtOfNoise::Load,
@@ -43,7 +43,7 @@ namespace rePlayer
         auto data = stream->Read();
         if (auto* song = aon_song_create(data.Items(), data.NumItems()))
             return new ReplayArtOfNoise(song, aon_song_create(data.Items(), data.NumItems()));
-		return nullptr;
+        return nullptr;
     }
 
     bool ReplayArtOfNoise::DisplaySettings()
@@ -98,10 +98,10 @@ namespace rePlayer
     void ReplayArtOfNoise::ResetPlayback()
     {
         for (auto* song : m_songs)
-		{
-			aon_song_set_sample_rate(song, kSampleRate);
-			aon_song_start(song);
-		}
+        {
+            aon_song_set_sample_rate(song, kSampleRate);
+            aon_song_start(song);
+        }
         m_surround.Reset();
     }
 
@@ -277,14 +277,14 @@ namespace rePlayer
 
                     char notename[4] = "...";
                     if (has_cell)
-					{
-						static const char* names[12] = { "C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-" };
-						if(source.note != 0)
-						{
-							int value = source.note - 1;
-							sprintf(notename, "%s%d", names[value % 12], value / 12 + 1);
-						}
-					}
+                    {
+                        static const char* names[12] = { "C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-" };
+                        if(source.note != 0)
+                        {
+                            int value = source.note - 1;
+                            sprintf(notename, "%s%d", names[value % 12], value / 12 + 1);
+                        }
+                    }
 
                     if (flags & Patterns::kEnableColors)
                     {
