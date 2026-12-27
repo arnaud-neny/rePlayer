@@ -251,7 +251,16 @@ public:
      * @return nullptr if no OPL chip is installed
      * @since 3.2
      */
-    short* oplBuffer() const;
+    SampleI16* oplBuffer() const;
+
+    /**
+     * Zero out X and Y registers before the init routine
+     * as a workaround for broken tunes.
+     *
+     * @param enable true enable the hack, false disable it.
+     * @since 3.3
+     */
+    void zeroXyHack(bool enable);
 
     void surround(bool enabled);
 };

@@ -39,13 +39,13 @@
 /* Define to 1 if you have ftdi.h */
 #undef HAVE_FTDI
 
-/* Define to 1 if the system has the type `int16_t'. */
+/* Define to 1 if the system has the type 'int16_t'. */
 #define HAVE_INT16_T 1
 
-/* Define to 1 if the system has the type `int32_t'. */
+/* Define to 1 if the system has the type 'int32_t'. */
 #define HAVE_INT32_T 1
 
-/* Define to 1 if the system has the type `int8_t'. */
+/* Define to 1 if the system has the type 'int8_t'. */
 #define HAVE_INT8_T 1
 
 /* Define to 1 if you have the <inttypes.h> header file. */
@@ -75,7 +75,7 @@
 /* Define to 1 if you have the <stdlib.h> header file. */
 #define HAVE_STDLIB_H
 
-/* Define to 1 if you have the `strcasecmp' function. */
+/* Define to 1 if you have the 'strcasecmp' function. */
 #undef HAVE_STRCASECMP
 
 /* Define to 1 if you have the <strings.h> header file. */
@@ -84,7 +84,7 @@
 /* Define to 1 if you have the <string.h> header file. */
 #define HAVE_STRING_H
 
-/* Define to 1 if you have the `strncasecmp' function. */
+/* Define to 1 if you have the 'strncasecmp' function. */
 #undef HAVE_STRNCASECMP
 
 /* Define to 1 if you have the <sys/ioctl.h> header file. */
@@ -99,13 +99,13 @@
 /* Define to 1 if you have the <sys/types.h> header file. */
 #undef HAVE_SYS_TYPES_H
 
-/* Define to 1 if the system has the type `uint16_t'. */
+/* Define to 1 if the system has the type 'uint16_t'. */
 #define HAVE_UINT16_T 1
 
-/* Define to 1 if the system has the type `uint32_t'. */
+/* Define to 1 if the system has the type 'uint32_t'. */
 #define HAVE_UINT32_T 1
 
-/* Define to 1 if the system has the type `uint8_t'. */
+/* Define to 1 if the system has the type 'uint8_t'. */
 #define HAVE_UINT8_T 1
 
 /* Define to 1 if you have the <unistd.h> header file. */
@@ -127,7 +127,7 @@
 #define PACKAGE_NAME ""
 
 /* Define to the full name and version of this package. */
-#define PACKAGE_STRING "libsidplayfp 3.2.0"
+#define PACKAGE_STRING "libsidplayfp 3.3.0"
 
 /* Define to the one symbol short name of this package. */
 #define PACKAGE_TARNAME ""
@@ -136,7 +136,7 @@
 #define PACKAGE_URL ""
 
 /* Define to the version of this package. */
-#define PACKAGE_VERSION "3.2.0"
+#define PACKAGE_VERSION "3.3.0"
 
 /* Define to necessary symbol if this constant uses a non-standard name on
    your system. */
@@ -145,19 +145,19 @@
 /* Shared library extension */
 #undef SHLIBEXT
 
-/* The size of `int', as computed by sizeof. */
+/* The size of 'int', as computed by sizeof. */
 #define SIZEOF_INT 4
 
-/* The size of `short', as computed by sizeof. */
+/* The size of 'short', as computed by sizeof. */
 #define SIZEOF_SHORT 2
 
-/* Define to 1 if all of the C90 standard headers exist (not just the ones
+/* Define to 1 if all of the C89 standard headers exist (not just the ones
    required in a freestanding environment). This macro is provided for
    backward compatibility; new code need not use it. */
 #undef STDC_HEADERS
 
 /* Version number of package */
-#define VERSION "3.2.0"
+#define VERSION "3.3.0"
 
 /* Path to VICE testsuite. */
 #undef VICE_TESTSUITE

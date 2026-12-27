@@ -152,9 +152,14 @@ bool sidplayfp::installedOpl() const
     return sidplayer.installedOpl();
 }
 
-short* sidplayfp::oplBuffer() const
+SampleI16* sidplayfp::oplBuffer() const
 {
     return sidplayer.oplBuffer();
+}
+
+void sidplayfp::zeroXyHack(bool enable)
+{
+    return sidplayer.zeroXyHack(enable);
 }
 
 void sidplayfp::surround(bool enabled)

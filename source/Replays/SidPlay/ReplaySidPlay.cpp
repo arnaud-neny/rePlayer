@@ -294,6 +294,8 @@ namespace rePlayer
         delete m_sidplayfp;
         delete m_sidTune;
         delete m_sidBuilder;
+        delete[] m_samples;
+        delete[] m_gain;
     }
 
     ReplaySidPlay::ReplaySidPlay(SidTune* sidTune, CommandBuffer metadata)
@@ -337,6 +339,56 @@ namespace rePlayer
             //printf("%s", m_sidplayfp->error());
         }
 
+        // Cloned SimpleMixer for SampleI16
+        m_numBuffers = m_sidplayfp->installedSIDs();
+        if (m_sidplayfp->installedOpl())
+            m_numBuffers++;
+        m_samples = new SampleI16*[m_numBuffers];
+
+        std::vector<SidTuneInfo::pan_t> pans;
+        auto* tuneInfo = m_sidTune->getInfo();
+        if (tuneInfo->hasPanning() || (m_sidplayfp->installedSIDs() > 3))
+        {
+            m_gain = new float[m_numBuffers * 2];
+            for (unsigned int i = 0; i < m_sidplayfp->installedSIDs(); i++)
+                pans.push_back(tuneInfo->sidPanning(i));
+        }
+
+        if (m_gain)
+        {
+            uint32_t countL = 0;
+            uint32_t countR = 0;
+            for (uint32_t i = 0; i < m_sidplayfp->installedSIDs(); i++)
+            {
+                auto pan = !pans.empty() ? pans[i] : SidTuneInfo::PAN_CENTER;
+                if (pan != SidTuneInfo::PAN_RIGHT)
+                    countL++;
+                if (pan != SidTuneInfo::PAN_LEFT)
+                    countR++;
+            }
+            if (m_sidplayfp->installedOpl())
+            {
+                countL++;
+                countR++;
+            }
+
+            // Scale by chips in channel, empty channel stays silent
+            float scaleL = countL ? 1.0f / sqrtf(float(countL)) : 0.0f;
+            float scaleR = countR ? 1.0f / sqrtf(float(countR)) : 0.0f;
+
+            for (uint32_t i = 0; i < m_sidplayfp->installedSIDs(); i++)
+            {
+                auto pan = !pans.empty() ? pans[i] : SidTuneInfo::PAN_CENTER;
+                m_gain[i * 2] = pan != SidTuneInfo::PAN_RIGHT ? scaleL : 0.0f;
+                m_gain[i * 2 + 1] = pan != SidTuneInfo::PAN_LEFT ? scaleR : 0.0f;
+            }
+            if (m_sidplayfp->installedOpl())
+            {
+                m_gain[m_numBuffers * 2 - 2] = scaleL;
+                m_gain[m_numBuffers * 2 - 1] = scaleR;
+            }
+        }
+
         SetupMetadata(metadata);
     }
 
@@ -374,11 +426,13 @@ namespace rePlayer
                 }
                 numCachedSamples = uint32_t(numSamplesStereo);
                 m_sidplayfp->buffers(&m_samples[0]);
+                if (m_sidplayfp->installedOpl())
+                    m_samples[m_numBuffers - 1] = m_sidplayfp->oplBuffer();
             }
             else
             {
                 auto numSamplesToCopy = Min(numRemainingSamples, numCachedSamples);
-                if (m_sidplayfp->installedSIDs() == 1)
+                if (m_numBuffers == 1)
                 {
                     for (uint32_t i = 0; i < numSamplesToCopy; ++i)
                     {
@@ -391,7 +445,7 @@ namespace rePlayer
                     }
                     m_samples[0] += numSamplesToCopy;
                 }
-                else if (m_sidplayfp->installedSIDs() == 2)
+                else if (m_gain == nullptr && m_numBuffers == 2)
                 {
                     for (uint32_t i = 0; i < numSamplesToCopy; ++i)
                     {
@@ -407,7 +461,7 @@ namespace rePlayer
                     m_samples[0] += numSamplesToCopy;
                     m_samples[1] += numSamplesToCopy;
                 }
-                else
+                else if (m_gain == nullptr && m_numBuffers == 3)
                 {
                     for (uint32_t i = 0; i < numSamplesToCopy; ++i)
                     {
@@ -424,6 +478,25 @@ namespace rePlayer
                     m_samples[0] += numSamplesToCopy;
                     m_samples[1] += numSamplesToCopy;
                     m_samples[2] += numSamplesToCopy;
+                }
+                else
+                {
+                    for (uint32_t i = 0; i < numSamplesToCopy; ++i)
+                    {
+                        StereoSample s;
+                        s.left = m_samples[0][i].left * m_gain[0];
+                        s.right = m_samples[0][i].right * m_gain[1];
+                        for (uint32_t j = 1; j < m_numBuffers; ++j)
+                        {
+                            s.left += m_samples[j][i].left * m_gain[j * 2];
+                            s.right += m_samples[j][i].right * m_gain[j * 2 + 1];
+                        }
+                        s.left /= 32767.f;
+                        s.right /= 32767.f;
+                        output[i] = surround(s);
+                    }
+                    for (uint32_t j = 1; j < m_numBuffers; ++j)
+                        m_samples[j] += numSamplesToCopy;
                 }
                 numRemainingSamples -= numSamplesToCopy;
                 numCachedSamples -= numSamplesToCopy;

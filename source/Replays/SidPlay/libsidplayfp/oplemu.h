@@ -40,7 +40,7 @@
 namespace libsidplayfp
 {
 
-class oplemu : public c64opl
+class oplemu final : public c64opl
 {
 private:
     static constexpr uint32_t OPL_CLOCK = 3579545;
@@ -57,7 +57,7 @@ protected:
     event_clock_t m_accessClk = 0;
 
     /// The sample buffer
-    short *m_buffer = nullptr;
+    SampleI16 *m_buffer = nullptr;
 
     float m_clockRatio;
     float m_err = 0.f;
@@ -66,7 +66,7 @@ protected:
     int m_bufferpos = 0;
 
 protected:
-    void write(uint_least8_t addr, uint8_t data) override final
+    void write(uint_least8_t addr, uint8_t data) override
     {
         clock();
         if (addr == 0x40)
@@ -75,7 +75,7 @@ protected:
             OPL_writeIO(m_opl, 1, data); // register write
     }
 
-    uint8_t read(uint_least8_t addr) override final
+    uint8_t read(uint_least8_t addr) override
     {
         clock();
         if (addr == 0x60)
@@ -104,13 +104,13 @@ public:
         m_err = bytes - c;
         int n = static_cast<int>(bytes);
 
-        short *buf = m_buffer + m_bufferpos;
+        SampleI16*buf = m_buffer + m_bufferpos;
         for (int i=0; i<n; i++)
-            buf[i] = OPL_calc(m_opl);
+            buf[i].left = buf[i].right = OPL_calc(m_opl);
         m_bufferpos += n;
     }
 
-    void reset() override final
+    void reset() override
     {
         OPL_reset(m_opl);
         m_err = 0.f;
@@ -139,6 +139,7 @@ public:
         if (m_opl)
             OPL_delete(m_opl);
 
+        m_opl = nullptr;
         m_eventScheduler = nullptr;
     }
 
@@ -155,7 +156,7 @@ public:
         // 20ms buffer
         const int buffersize = std::ceil(20.f * outputfreq / 1000.f);
         delete [] m_buffer;
-        m_buffer = new short[buffersize];
+        m_buffer = new SampleI16[buffersize];
         m_clockRatio = outputfreq / systemfreq;
     }
 
@@ -172,7 +173,7 @@ public:
     /**
      * Get the buffer.
      */
-    short *buffer() const { return m_buffer; }
+    SampleI16 *buffer() const { return m_buffer; }
 };
 
 }

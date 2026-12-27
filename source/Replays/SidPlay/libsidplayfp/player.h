@@ -86,6 +86,8 @@ private:
 
     oplemu m_oplemu;
 
+    bool m_zeroXyHack = false;
+
 private:
     /**
      * Get the C64 model for the current loaded tune.
@@ -141,7 +143,7 @@ public:
 
     void buffers(SampleI16** buffers) const;
 
-    short* oplBuffer() const;
+    SampleI16* oplBuffer() const;
 
     int play(unsigned int cycles);
 
@@ -174,6 +176,8 @@ public:
     bool reset();
 
     int getBufSize(unsigned int cycles);
+
+    void zeroXyHack(bool enable) { m_zeroXyHack = enable; }
 
     void surround(bool enabled);
 };

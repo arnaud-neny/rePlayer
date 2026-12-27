@@ -108,7 +108,9 @@ namespace rePlayer
         uint64_t m_currentDuration = 0;
 
         uint32_t m_numSamples = 0;
-        SampleI16* m_samples[3];
+        uint32_t m_numBuffers = 0;
+        SampleI16** m_samples;
+        float* m_gain = nullptr;
 
         static uint8_t ms_c64RomKernal[];
         static uint8_t ms_c64RomBasic[];
