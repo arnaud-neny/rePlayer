@@ -301,7 +301,7 @@ EXTENSION(mso)          // Nuade & UADE: Medley
 EXTENSION(ptk)          // ProTrekkr
 EXTENSION(mdy)          // Adlib: AdLib MIDI/IMS Format
 EXTENSION(mcr)          // UADE: Mark_Cooksey_Old
-EXTENSION(mgb)          // Gameboy Tracker: no known replay :(
+EXTENSION(mgb)          // Gameboy Tracker
 EXTENSION(ixs)          // iXalance
 EXTENSION(mgs)          // KSS
 EXTENSION(bgm)          // KSS & VGMStream: Ogg Vorbis Encrypted

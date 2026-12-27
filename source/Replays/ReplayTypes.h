@@ -13,7 +13,7 @@ namespace rePlayer
 #undef REPLAY
         Count
     };
-    static_assert(uint16_t(eReplay::Count) <= 64);
+    static_assert(uint16_t(eReplay::Count) <= 128);
 
     struct Replayables
     {
@@ -42,8 +42,8 @@ namespace rePlayer
             struct
             {
                 eExtension ext : 11;
-                eReplay replay : 6;
-                uint32_t dummy : 15;
+                eReplay replay : 7;
+                uint32_t dummy : 14;
             };
         };
 
