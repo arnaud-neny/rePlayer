@@ -14,7 +14,7 @@ namespace rePlayer
         .name = "Conspiracy's MVX Synth",
         .extensions = "mvm",
         .about = "Conspiracy's MVX Synth\nCopyright (c) 2010-2023 Gargaj"
-            "\nCopyright (c) 2026 Reverse engineered by Arnaud Neny & Claude from original library",
+            "\nCopyright (c) 2026 Arnaud Neny",
         .load = ReplayMVX::Load
     };
 
