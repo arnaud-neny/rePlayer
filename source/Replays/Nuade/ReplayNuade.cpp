@@ -38,7 +38,7 @@ namespace rePlayer
         .replayId = eReplay::Nuade,
         .name = "Nuade",
         .about = "Nuade " NuadeVersion "\nCopyright (c) 2026 Daniel Collin"
-            "Some players ported from NostalgicPlayer by Thomas Neumann",
+            "\nSome players ported from NostalgicPlayer by Thomas Neumann",
         .settings = "Nuade " NuadeVersion,
         .init = ReplayNuade::Init,
         .release = ReplayNuade::Release,
