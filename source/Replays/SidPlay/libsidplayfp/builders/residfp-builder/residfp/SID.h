@@ -181,7 +181,7 @@ private:
     }
 
     /// scale and limit output
-    inline SampleI16 getOutput()
+    inline SampleI16 getOutput() const
     {
         const SampleI32 out = (scaleFactor * resampler->output()) / 2;
         return Limiter::softClip(out + m_noise.output());

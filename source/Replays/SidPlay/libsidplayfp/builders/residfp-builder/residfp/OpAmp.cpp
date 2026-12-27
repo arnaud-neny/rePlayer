@@ -21,9 +21,9 @@
 
 #include "OpAmp.h"
 
-#include <cmath>
-
 #include "siddefs-fp.h"
+
+#include <cmath>
 
 namespace reSIDfp
 {

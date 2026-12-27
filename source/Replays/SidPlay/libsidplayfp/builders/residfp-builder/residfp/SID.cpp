@@ -24,9 +24,6 @@
 
 #include "SID.h"
 
-#include <algorithm>
-#include <limits>
-
 #include "array.h"
 #include "Dac.h"
 #include "Filter6581.h"
@@ -35,6 +32,9 @@
 #include "resample/TwoPassSincResampler.h"
 #include "resample/ZeroOrderResampler.h"
 #include "resample/PassThrough.h"
+
+#include <algorithm>
+#include <limits>
 
 namespace reSIDfp
 {
@@ -213,7 +213,7 @@ void SID::voiceSync(bool sync)
 
     for (int i = 0; i < 3; i++)
     {
-        WaveformGenerator* const wave = voice[i].wave();
+        WaveformGenerator const* wave = voice[i].wave();
         const unsigned int freq = wave->readFreq();
 
         if (wave->readTest() || freq == 0 || !voice[i].wave()->readFollowingVoiceSync())
@@ -336,6 +336,8 @@ void SID::reset()
     {
         resampler->reset();
     }
+
+    m_noise.reset();
 
     busValue = 0;
     busValueTtl = 0;

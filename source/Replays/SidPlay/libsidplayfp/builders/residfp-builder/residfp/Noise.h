@@ -43,8 +43,10 @@ public:
     void setLevel(int level)
     {
         m_mask = (1u << level) - 1;
-        m_middle = 1 << (level - 1);
+        m_middle = level ? 1 << (level - 1) : 0;
     }
+
+    void reset() { m_hpnoise = 0; }
 
     inline int32_t output() const
     {
