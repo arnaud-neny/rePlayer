@@ -52,6 +52,10 @@ static void soundfx_metadata(void* user_data, const NuadeMetadataSink* sink) {
         const char* name = sfx_instrument_name(module, (int)i);
         if (name[0] != '\0') {
             sink->add_instrument(sink->ctx, i, name);
+        } else if (module->samples[i].length != 0) {
+            char unnamed[16];
+            snprintf(unnamed, sizeof(unnamed), "Sample %u", i + 1);
+            sink->add_instrument(sink->ctx, i, unnamed);
         }
     }
 }
@@ -89,15 +93,16 @@ static NuadeTrackerInfoResult soundfx_tracker_info(void* user_data, const NuadeP
     if (at->order >= sfx_position_count(module)) {
         return (NuadeTrackerInfoResult) { 0 };
     }
+    const uint32_t rows
+        = (at->rows != 0 && at->rows <= SFX_PATTERN_ROWS) ? at->rows : sfx_pattern_rows(module, (int)at->order);
     return (NuadeTrackerInfoResult) { .valid = true,
-                                      .info
-                                      = { .channels = SFX_CHANNELS,
-                                          .rows = at->rows != 0 ? at->rows : sfx_pattern_rows(module, (int)at->order),
-                                          .column_count = 4,
-                                          .columns = { { "note", NuadeColumn_Note, 3 },
-                                                       { "inst", NuadeColumn_Hex, 2 },
-                                                       { "fx", NuadeColumn_Hex, 1 },
-                                                       { "arg", NuadeColumn_Hex, 2 } } } };
+                                      .info = { .channels = SFX_CHANNELS,
+                                                .rows = rows,
+                                                .column_count = 4,
+                                                .columns = { { "note", NuadeColumn_Note, 3 },
+                                                             { "inst", NuadeColumn_Hex, 2 },
+                                                             { "fx", NuadeColumn_Hex, 1 },
+                                                             { "arg", NuadeColumn_Hex, 2 } } } };
 }
 
 static NuadePatternCell soundfx_cell(const void* ctx, uint32_t order, uint32_t channel, uint32_t row) {
@@ -127,8 +132,32 @@ static uint32_t soundfx_tracker_cells(void* user_data, const NuadePosition* at, 
     if (at->order >= sfx_position_count(module)) {
         return 0;
     }
-    const uint32_t rows = at->rows != 0 ? at->rows : sfx_pattern_rows(module, (int)at->order);
+    const uint32_t rows
+        = (at->rows != 0 && at->rows <= SFX_PATTERN_ROWS) ? at->rows : sfx_pattern_rows(module, (int)at->order);
     return nuade_tracker_fill(at, SFX_CHANNELS, rows, channel, row_lo, row_hi, out, cap, soundfx_cell, user_data);
+}
+
+static uint32_t soundfx_sample_count(void* user_data) {
+    (void)user_data;
+    return SFX_INSTRUMENTS;
+}
+
+static bool soundfx_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const SfxModule* module = (const SfxModule*)user_data;
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!sfx_instrument_pcm(module, (int)n, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    const char* name = sfx_instrument_name(module, (int)n);
+    *out = (NuadeExportSample) { .index = n,
+                                 .name = name[0] != '\0' ? name : nullptr,
+                                 .data = data,
+                                 .frames = length,
+                                 .bits = 8,
+                                 .loop_start = loop_start,
+                                 .loop_frames = loop_length };
+    return true;
 }
 
 const NuadePlayer nuade_player_soundfx = {
@@ -147,6 +176,8 @@ const NuadePlayer nuade_player_soundfx = {
     .voice_info = soundfx_voice_info,
     .tracker_info = soundfx_tracker_info,
     .tracker_cells = soundfx_tracker_cells,
+    .sample_count = soundfx_sample_count,
+    .sample_get = soundfx_sample_get,
 };
 
 SfxModule* sfx_from_nuade(NuadeSong* song) {

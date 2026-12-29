@@ -10,7 +10,6 @@
 #include <string.h>
 
 #define DM1_CHANNELS 4
-#define DM1_INSTRUMENTS 20
 #define DM1_HEADER_SIZE 104
 #define DM1_TABLE_SIZE 48
 #define DM1_MARK "ALL "
@@ -155,16 +154,16 @@ static void dm1_sound_table_handler(Dm1Module* m, int channel_number, Dm1Channel
         } else {
             channel->sound_table_counter++;
 
-            data *= 32;
+            uint32_t offset = (uint32_t)data * 32U;
 
             if (channel->retrigger_sound) {
-                ch_play_sample(channel, inst, data, inst->sample_length);
+                ch_play_sample(channel, inst, offset, inst->sample_length);
                 channel->retrigger_sound = false;
             } else {
-                ch_set_sample_data(channel, inst, data, inst->sample_length);
+                ch_set_sample_data(channel, inst, offset, inst->sample_length);
             }
 
-            ch_set_loop_with_data(channel, inst, data, inst->sample_length);
+            ch_set_loop_with_data(channel, inst, offset, inst->sample_length);
             break;
         }
     }
@@ -179,21 +178,19 @@ static void dm1_portamento_handler(Dm1ChannelInfo* channel, Dm1Instrument* inst)
         if (channel->period == 0)
             channel->period = (uint16_t)(dm1_period(channel->frequency_data) + channel->bend_rate_frequency);
         else {
-            uint16_t period = channel->period;
-            uint16_t wanted_period = (uint16_t)(dm1_period(channel->frequency_data) + channel->bend_rate_frequency);
+            int32_t period = channel->period;
+            int32_t wanted_period = (uint16_t)(dm1_period(channel->frequency_data) + channel->bend_rate_frequency);
 
             if (period > wanted_period) {
                 period -= inst->portamento;
                 if (period < wanted_period)
-                    channel->period = wanted_period;
-                else
-                    channel->period = period;
+                    period = wanted_period;
+                channel->period = (uint16_t)period;
             } else if (period < wanted_period) {
                 period += inst->portamento;
                 if (period > wanted_period)
-                    channel->period = wanted_period;
-                else
-                    channel->period = period;
+                    period = wanted_period;
+                channel->period = (uint16_t)period;
             }
         }
     }
@@ -465,7 +462,7 @@ static void dm1_calculate_frequency(Dm1Module* m, int channel_number, Dm1Channel
 
             if (channel->track_counter >= channel->track_length) {
                 channel->track_counter = 0;
-                m->end_reached_mask |= 1 << channel_number; // rePlayer
+                m->end_reached_mask |= 1 << channel_number;
             }
 
             // A song made only of jumps would never leave this loop: give up after one pass over the track.
@@ -482,7 +479,7 @@ static void dm1_calculate_frequency(Dm1Module* m, int channel_number, Dm1Channel
                     channel->track_counter = 0;
 
                 if (channel->track_counter < old_track_counter)
-                    m->end_reached_mask |= 1 << channel_number; // rePlayer
+                    m->end_reached_mask |= 1 << channel_number;
             }
 
             channel->transpose = new_track.transpose;
@@ -569,21 +566,10 @@ static void play_tick(Dm1Module* m) {
         dm1_calculate_frequency(m, i, &m->channels[i]);
 
     // Check for end reached on any channel
-    // rePlayer begin
-//     bool ended = false;
-//     for (int i = 0; i < 4; i++) {
-//         if (m->end_reached[i]) {
-//             ended = true;
-//             m->end_reached[i] = false;
-//         }
-//     }
-//     if (ended)
-//         m->loop_count++;
     if (m->end_reached_mask == 0xf) {
         m->loop_count++;
         m->end_reached_mask = 0;
     }
-    // rePlayer end
 }
 
 // Initialize sound
@@ -621,11 +607,7 @@ static bool initialize_sound(Dm1Module* m) {
     }
 
     m->loop_count = 0;
-    // rePlayer begin
-//     for (int i = 0; i < 4; i++)
-//         m->end_reached[i] = false;
     m->end_reached_mask = 0;
-    // rePlayer end
 
     for (int i = 0; i < 4; i++) {
         Dm1ChannelInfo* ch = &m->channels[i];
@@ -681,7 +663,9 @@ static bool dm1_load(Dm1Module* m, const uint8_t* data, size_t size) {
     reader_init(&reader, data, size);
 
     // Check mark
-    uint8_t mark[4];
+    if (size < 4)
+        return false;
+    uint8_t mark[4] = { 0 };
     reader_read(&reader, mark, 4);
     if (memcmp(mark, "ALL ", 4) != 0)
         return false;
@@ -700,6 +684,8 @@ static bool dm1_load(Dm1Module* m, const uint8_t* data, size_t size) {
     // Read the tracks
     for (int i = 0; i < 4; i++) {
         uint32_t length = track_lengths[i] / 2;
+        if (length > UINT16_MAX)
+            return false;
         m->tracks[i] = (Dm1Track*)calloc(length + 1, sizeof(Dm1Track));
         if (m->tracks[i] == nullptr)
             return false;
@@ -870,7 +856,7 @@ bool dm1_probe(const uint8_t* data, size_t size) {
     uint64_t total = DM1_HEADER_SIZE;
     for (int i = 0; i < DM1_CHANNELS; i++) {
         const uint32_t track_length = read_be32(data + 4 + i * 4);
-        if (track_length == 0 || (track_length & 1) != 0)
+        if (track_length == 0 || (track_length & 1) != 0 || track_length / 2 > UINT16_MAX)
             return false;
         total += track_length;
     }
@@ -1025,4 +1011,62 @@ Dm1Cell dm1_cell(const Dm1Module* module, int order, int voice, int row) {
     cell.effect = line->effect;
     cell.effect_arg = line->effect_arg;
     return cell;
+}
+
+// The wave the sound table of a synth instrument starts with, as an offset into the sound data: the first entry that
+// is not a delay change, following the jumps.
+static bool first_table_wave(const uint8_t* table, uint32_t* offset) {
+    uint32_t position = 0;
+    for (int steps = 0; steps < 2 * DM1_TABLE_SIZE; steps++) {
+        const uint8_t data = table[position];
+        if (data == 0xff)
+            position = position + 1 < DM1_TABLE_SIZE ? table[position + 1] : 0;
+        else if (data >= 0x80)
+            position++;
+        else {
+            *offset = (uint32_t)data * 32;
+            return true;
+        }
+        if (position >= DM1_TABLE_SIZE)
+            position = 0;
+    }
+    return false;
+}
+
+bool dm1_instrument_pcm(const Dm1Module* module, int instrument, const int8_t** data, uint32_t* length,
+                        uint32_t* loop_start, uint32_t* loop_length) {
+    if (!module || instrument < 0 || instrument >= DM1_INSTRUMENTS)
+        return false;
+    const Dm1Instrument* inst = module->backup_instruments[instrument];
+    if (inst == nullptr || inst->sample_data == nullptr || inst->sample_data_size == 0)
+        return false;
+    uint32_t start = 0;
+    uint32_t played = inst->sample_length;
+    *loop_start = 0;
+    *loop_length = 0;
+    if (!inst->is_sample) {
+        // a synth instrument starts with one wave of its bank, which Paula repeats
+        if (!first_table_wave(inst->table, &start))
+            return false;
+        *loop_length = inst->sample_length;
+    } else if (inst->repeat_length > 1) {
+        // the voice plays up to the end of the loop when there is one
+        played = (uint32_t)inst->repeat_start + inst->repeat_length;
+        *loop_start = inst->repeat_start;
+        *loop_length = inst->repeat_length;
+    }
+    if (start >= inst->sample_data_size)
+        return false;
+    if (played > inst->sample_data_size - start) {
+        played = inst->sample_data_size - start;
+        if (*loop_start >= played || (!inst->is_sample && *loop_length > played)) {
+            *loop_start = 0;
+            *loop_length = 0;
+        } else if (*loop_length > played - *loop_start) {
+            *loop_length = played - *loop_start;
+        }
+    }
+    *data = inst->sample_data + start;
+    *length = played;
+    return played != 0;
 }

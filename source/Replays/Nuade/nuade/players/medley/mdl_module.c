@@ -10,6 +10,10 @@
 // Behind the magic: one long per table, each relative to its own address.
 #define MDL_HEADER_BYTES 20u
 #define MDL_ENTRY_BYTES 4u
+// An Amiga object file: a block is its type, a length in longs and the contents.
+#define MDL_HUNK_UNIT 0x3e7u
+#define MDL_HUNK_NAME 0x3e8u
+#define MDL_HUNK_BLOCK_HEADER_BYTES 8u
 #define MDL_MAX_SIZE 0x100000u
 
 #define MDL_TRACK_HEADER_BYTES 0x10u
@@ -24,6 +28,7 @@ static const uint8_t mdl_region_start[MDL_REGIONS] = { 0x00, 0x1a, 0x26, 0x32, 0
 
 typedef enum MdlSongField {
     MdlSongField_Track = 0x10,
+    MdlSongField_TickLength = 0x18,
     MdlSongField_Instrument = 0x1a,
     MdlSongField_DefaultInstrument = 0x1e,
     MdlSongField_Transpose = 0x1f,
@@ -95,8 +100,43 @@ uint32_t mdl_u32(MdlModule* module, uint32_t offset) {
     return nuade_read_be32(module->bytes + offset);
 }
 
-// Check2 looks for the magic; InitPlayer turns the four offsets into table addresses and keeps the word before the
-// song table as the subsong count. The port also wants the whole of every table inside the file.
+// Skips one block of an object file.
+
+static bool mdl_skip_hunk_block(const uint8_t** data, size_t* size) {
+    if (*size < MDL_HUNK_BLOCK_HEADER_BYTES) {
+        return false;
+    }
+    const uint64_t bytes = MDL_HUNK_BLOCK_HEADER_BYTES + (uint64_t)nuade_read_be32(*data + 4) * 4;
+    if (bytes > *size) {
+        return false;
+    }
+    *data += bytes;
+    *size -= (size_t)bytes;
+    return true;
+}
+
+// Check2 and InitPlayer: behind the unit (and name) block come the type and the length of the hunk that holds the
+// module; the player does not look at either.
+
+bool mdl_unwrap(const uint8_t** data, size_t* size) {
+    if (*size >= 4 && nuade_read_be32(*data) == MDL_HUNK_UNIT) {
+        if (!mdl_skip_hunk_block(data, size)) {
+            return false;
+        }
+        if (*size >= 4 && nuade_read_be32(*data) == MDL_HUNK_NAME && !mdl_skip_hunk_block(data, size)) {
+            return false;
+        }
+        if (*size < MDL_HUNK_BLOCK_HEADER_BYTES) {
+            return false;
+        }
+        *data += MDL_HUNK_BLOCK_HEADER_BYTES;
+        *size -= MDL_HUNK_BLOCK_HEADER_BYTES;
+    }
+    return *size >= 4 && nuade_read_be32(*data) == MDL_MAGIC;
+}
+
+// InitPlayer turns the four offsets into table addresses and keeps the byte before the song table (its highest index,
+// as for the other tables) as the subsong count. The port also wants the whole of every table inside the file.
 
 bool mdl_module_open(MdlModule* module, const uint8_t* data, size_t size) {
     if (size < MDL_HEADER_BYTES || size > MDL_MAX_SIZE || nuade_read_be32(data) != MDL_MAGIC) {
@@ -106,7 +146,7 @@ bool mdl_module_open(MdlModule* module, const uint8_t* data, size_t size) {
     for (uint32_t i = 0; i < MdlTable_Count; i++) {
         const uint32_t at = 4 + i * MDL_ENTRY_BYTES;
         const uint32_t base = at + nuade_read_be32(data + at);
-        // The byte before the first entry is the highest index (for the song table the low byte of the count).
+        // The byte before the first entry is the highest index.
         if (base < 2 || base >= size) {
             return false;
         }
@@ -116,8 +156,8 @@ bool mdl_module_open(MdlModule* module, const uint8_t* data, size_t size) {
         }
         module->base[i] = base;
     }
-    module->subsong_count = nuade_read_be16(data + module->base[MdlTable_Song] - 2);
-    return module->subsong_count != 0 && module->subsong_count == data[module->base[MdlTable_Song] - 1];
+    module->subsong_count = data[module->base[MdlTable_Song] - 1];
+    return module->subsong_count != 0;
 }
 
 uint32_t mdl_table_target(MdlModule* module, MdlTable table, uint8_t index) {
@@ -144,6 +184,7 @@ bool mdl_song(MdlModule* module, uint8_t number, MdlSong* out) {
         out->voice_volume[v] = mdl_u8(module, at + MdlSongField_VoiceVolume + v);
     }
     out->default_instrument = mdl_u8(module, at + MdlSongField_DefaultInstrument);
+    out->tick_length = mdl_u16(module, at + MdlSongField_TickLength);
     out->transpose = (int8_t)mdl_u8(module, at + MdlSongField_Transpose);
     out->speed = mdl_u8(module, at + MdlSongField_Speed);
     out->arpeggio = mdl_u8(module, at + MdlSongField_Arpeggio);

@@ -95,7 +95,8 @@ static uint32_t sonicarranger_voice_info(void* user_data, NuadeVoiceInfo* out, u
 
 // The rows of the pattern a position asks for: the count it carries, else the subsong's; none outside the song.
 static uint32_t sonicarranger_rows(const SaModule* module, const NuadePosition* at) {
-    if ((int)at->order >= sa_get_num_positions(module)) {
+    const int count = sa_get_num_positions(module);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return 0;
     }
     return at->rows != 0 ? at->rows : (uint32_t)sa_track_rows(module);
@@ -143,8 +144,33 @@ static NuadePatternCell sonicarranger_cell(const void* ctx, uint32_t order, uint
 static uint32_t sonicarranger_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                             int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
     const SaModule* module = (const SaModule*)user_data;
-    return nuade_tracker_fill(at, SA_VOICES, sonicarranger_rows(module, at), channel, row_lo, row_hi, out, cap,
-                              sonicarranger_cell, module);
+    const uint32_t rows = sonicarranger_rows(module, at);
+    if (rows == 0) {
+        return 0;
+    }
+    return nuade_tracker_fill(at, SA_VOICES, rows, channel, row_lo, row_hi, out, cap, sonicarranger_cell, module);
+}
+
+static uint32_t sonicarranger_sample_count(void* user_data) {
+    return (uint32_t)sa_get_instrument_count((const SaModule*)user_data);
+}
+
+static bool sonicarranger_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const SaModule* module = (const SaModule*)user_data;
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!sa_instrument_pcm(module, (int)n, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    const char* name = sa_get_instrument_name(module, (int)n);
+    *out = (NuadeExportSample) { .index = n,
+                                 .name = name[0] != '\0' ? name : nullptr,
+                                 .data = data,
+                                 .frames = length,
+                                 .bits = 8,
+                                 .loop_start = loop_start,
+                                 .loop_frames = loop_length };
+    return true;
 }
 
 const NuadePlayer nuade_player_sonicarranger = {
@@ -158,6 +184,8 @@ const NuadePlayer nuade_player_sonicarranger = {
     .close = sonicarranger_close,
     .start = sonicarranger_start,
     .tick = sonicarranger_tick,
+    .sample_count = sonicarranger_sample_count,
+    .sample_get = sonicarranger_sample_get,
     .metadata = sonicarranger_metadata,
     .position = sonicarranger_position,
     .voice_info = sonicarranger_voice_info,

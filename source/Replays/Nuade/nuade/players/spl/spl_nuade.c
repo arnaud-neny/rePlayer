@@ -4,6 +4,7 @@
 #include <nuade/player.h>
 
 #include "nuade_base.h"
+#include "nuade_tracker.h"
 #include <nuade/players/spl.h>
 #include <stdio.h>
 
@@ -49,6 +50,46 @@ static void spl_nuade_metadata(void* user_data, const NuadeMetadataSink* sink) {
     sink->set_tag(sink->ctx, NUADE_META_FORMAT, "Sound Programming Language");
 }
 
+#define SPL_GRID_TICKS 6 // voices run independently: display grid only
+
+static uint32_t spl_nuade_grid_ticks(void* user_data, uint32_t subsong) {
+    (void)user_data;
+    (void)subsong;
+    return SPL_GRID_TICKS;
+}
+
+static uint32_t spl_nuade_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_t cap) {
+    const SplPlayer* player = (const SplPlayer*)user_data;
+    const uint32_t count = cap < SPL_VOICES ? cap : SPL_VOICES;
+    for (uint32_t i = 0; i < count; i++) {
+        const int32_t sound = spl_record_sound_id(player->module->build, &player->voices[i].record);
+        const uint16_t period = player->voices[i].paula.period;
+        const int32_t note = period != 0 ? nuade_period_to_note(period) : -1;
+        out[i] = (NuadeVoiceInfo) { .note = note, .instrument = sound };
+    }
+    return count;
+}
+
+static uint32_t spl_nuade_sample_count(void* user_data) {
+    return spl_sound_count((const SplPlayer*)user_data);
+}
+
+static bool spl_nuade_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    int32_t id;
+    const int8_t* data;
+    uint32_t frames, loop_start, loop_frames;
+    if (!spl_sound_pcm((const SplPlayer*)user_data, n, &id, &data, &frames, &loop_start, &loop_frames)) {
+        return false;
+    }
+    *out = (NuadeExportSample) { .index = (uint32_t)id,
+                                 .data = data,
+                                 .frames = frames,
+                                 .bits = 8,
+                                 .loop_start = loop_start,
+                                 .loop_frames = loop_frames };
+    return true;
+}
+
 const NuadePlayer nuade_player_spl = {
     .api_version = NUADE_PLAYER_API_VERSION,
     .id = "spl",
@@ -61,6 +102,10 @@ const NuadePlayer nuade_player_spl = {
     .start = spl_nuade_start,
     .tick = spl_nuade_tick,
     .metadata = spl_nuade_metadata,
+    .voice_info = spl_nuade_voice_info,
+    .grid_ticks = spl_nuade_grid_ticks,
+    .sample_count = spl_nuade_sample_count,
+    .sample_get = spl_nuade_sample_get,
 };
 
 SplPlayer* spl_from_nuade(NuadeSong* song) {

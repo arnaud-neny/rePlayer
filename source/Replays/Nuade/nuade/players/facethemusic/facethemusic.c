@@ -261,7 +261,14 @@ static void ftm_run_vol_down(FtmVoiceInfo* v) {
 
 static void ftm_run_portamento(FtmVoiceInfo* v) {
     if (v->portamento_ticks != 0) {
-        v->portamento_note = (uint32_t)((int32_t)v->portamento_note + v->portamento_ticks);
+        int32_t next = (int32_t)v->portamento_note + v->portamento_ticks;
+        if (next < 0) {
+            v->portamento_note = 0;
+            v->note_index = v->portamento_end_note;
+            v->portamento_ticks = 0;
+            return;
+        }
+        v->portamento_note = (uint32_t)next;
         v->note_index = (uint16_t)((v->portamento_note / 256) & 0xfffe);
 
         if (v->portamento_ticks < 0) {
@@ -925,7 +932,7 @@ static void ftm_parse_track_effect(FtmModule* m, FtmVoiceInfo* v, uint32_t tp) {
                 if (ticks_to_porta != 0) {
                     if (tl->effect_arg == 0) {
                         v->note_index = v->portamento_end_note;
-                        v->portamento_ticks = 0;
+                        ticks_to_porta = 0;
                     } else {
                         ticks_to_porta /= ftm_clamp(tl->effect_arg * m->playing_info.speed, 1, INT32_MAX);
                         if (v->sel_state.portamento_goto != 0)
@@ -1296,7 +1303,7 @@ static void ftm_sync_voice(FtmModule* m, uint32_t index) {
         nuade_voice_play(m->nuade_voices, index, &sample, c->sample_offset);
     }
 
-    const bool silent = c->muted || c->period == 0;
+    const bool silent = c->period == 0;
     nuade_voice_set_pitch(m->nuade_voices, index, silent ? 0.0 : (double)c->period);
     nuade_voice_set_volume(m->nuade_voices, index, silent ? 0.0f : (float)c->volume / 64.0f);
     nuade_voice_set_pan(m->nuade_voices, index, c->panning == 0 ? -1.0f : 1.0f);
@@ -1380,13 +1387,6 @@ int ftm_channel_count(const FtmModule* module) {
     return module->active_channel_count;
 }
 
-void ftm_set_channel_mask(FtmModule* module, uint32_t mask) {
-    if (!module)
-        return;
-    for (int i = 0; i < module->active_channel_count; i++)
-        module->channels[i].muted = ((mask >> i) & 1) == 0;
-}
-
 uint32_t ftm_loop_count(const FtmModule* module) {
     return module ? module->loop_count : 0;
 }
@@ -1415,6 +1415,20 @@ const char* ftm_get_instrument_name(const FtmModule* module, int inst) {
 
 int ftm_get_instrument_count(const FtmModule* module) {
     return module ? (int)module->num_samples : 0;
+}
+
+bool ftm_sample_pcm(const FtmModule* module, int inst, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                    uint32_t* loop_length) {
+    if (!module || inst < 0 || inst >= (int)module->num_samples)
+        return false;
+    const FtmSample* s = &module->samples[inst];
+    if (!s->sample_data || s->sample_data == ftm_quiet_sample.sample_data || s->total_length == 0)
+        return false;
+    *data = s->sample_data;
+    *length = s->total_length;
+    *loop_start = s->loop_length != 0 ? s->loop_start : 0;
+    *loop_length = (uint32_t)s->loop_length * 2U;
+    return true;
 }
 
 int ftm_get_num_measures(const FtmModule* module) {

@@ -119,10 +119,12 @@ static void write_buffer(NuadeTrace* trace, u64 frame, u32 index, const NuadeSam
     const u8* bytes = k_dummy;
     size_t n = sizeof(k_dummy);
 
-    if (sample != nullptr && count > 0) {
+    if (sample != nullptr && sample->data != nullptr && count > 0 && from < sample->length) {
+        const u32 avail = sample->length - from;
+        const u32 clamped = count < avail ? count : avail;
         const u32 frame_bytes = sample->format == NuadeSampleFormat_S16 ? 2 : 1;
         bytes = (const u8*)sample->data + (size_t)from * frame_bytes;
-        n = (size_t)count * frame_bytes;
+        n = (size_t)clamped * frame_bytes;
         n &= ~(size_t)1; // Paula fetches whole words
         if (n == 0) {
             bytes = k_dummy;
@@ -148,6 +150,18 @@ static void write_buffer(NuadeTrace* trace, u64 frame, u32 index, const NuadeSam
     fputc('\n', trace->file);
 }
 
+static NuadeSample normalized(const NuadeSample* sample) {
+    NuadeSample s = *sample;
+    if (s.loop_length != 0) {
+        if (s.loop_start >= s.length) {
+            s.loop_length = 0;
+        } else if (s.loop_length > s.length - s.loop_start) {
+            s.loop_length = s.length - s.loop_start;
+        }
+    }
+    return s;
+}
+
 static u32 sample_end(const NuadeSample* s) {
     return s->loop_length != 0 ? s->loop_start + s->loop_length : s->length;
 }
@@ -165,17 +179,24 @@ static void dma_off(NuadeTrace* trace, u64 frame, u32 index) {
 }
 
 static void start_sample(NuadeTrace* trace, u64 frame, u32 index, const NuadeSample* sample, u32 start_frame) {
+    if (sample == nullptr) {
+        return;
+    }
     TraceVoice* v = &trace->voices[index];
     dma_off(trace, frame, index); // a note on a running voice retriggers
-    v->current = *sample;
-    v->mixer_playing = true;
+    v->current = normalized(sample);
     v->has_queued = false;
+    if (v->current.data == nullptr) {
+        v->mixer_playing = false;
+        return;
+    }
+    v->mixer_playing = true;
     v->dma = 1;
     v->dirty = true; // pitch and volume are written with the tick's final values
     v->dirty_frame = frame;
     write_value(trace, frame, "DMA", index, 1);
-    const u32 end = sample_end(sample);
-    write_buffer(trace, frame, index, sample, start_frame < end ? start_frame : 0,
+    const u32 end = sample_end(&v->current);
+    write_buffer(trace, frame, index, &v->current, start_frame < end ? start_frame : 0,
                  end > start_frame ? end - start_frame : 0, true);
 }
 
@@ -192,8 +213,11 @@ void nuade_trace_event(NuadeTrace* trace, const NuadeVoiceEvent* event) {
             start_sample(trace, event->frame, index, event->sample, (u32)event->value);
             break;
         case NuadeVoiceEvent_Queue:
+            if (event->sample == nullptr) {
+                break;
+            }
             if (v->mixer_playing) {
-                v->queued = *event->sample;
+                v->queued = normalized(event->sample);
                 v->has_queued = true;
             } else {
                 start_sample(trace, event->frame, index, event->sample, 0);
@@ -220,7 +244,10 @@ void nuade_trace_event(NuadeTrace* trace, const NuadeVoiceEvent* event) {
             write_buffer(trace, event->frame, index, &v->current, v->current.loop_start, v->current.loop_length, false);
             break;
         case NuadeVoiceEvent_Switch:
-            v->current = *event->sample;
+            if (event->sample == nullptr) {
+                break;
+            }
+            v->current = normalized(event->sample);
             v->has_queued = false;
             write_buffer(trace, event->frame, index, &v->current, 0, sample_end(&v->current), false);
             break;

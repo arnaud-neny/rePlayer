@@ -835,13 +835,13 @@ static const AvpSample* avp_sample_for(const AvpModule* m, int number) {
     return &m->samples[number < m->num_samples ? number : 0];
 }
 
-static uint16_t avp_get_period(uint8_t note, int8_t transpose) {
+static uint16_t avp_get_period(const AvpModule* m, uint8_t note, int8_t transpose) {
     int index = note + transpose;
     if (index < 0)
         index = 0;
     else if (index >= 85)
         index = 84;
-    return avp_periods[index];
+    return m->periods[index];
 }
 
 // Initialize
@@ -921,7 +921,7 @@ static void avp_initialize_sound(AvpModule* m, int sub_song) {
 
     m->master_volume_fade_counter = 0;
     m->master_volume_fade_speed = -1;
-    m->master_volume = 64;
+    m->master_volume = m->master_volume_init;
 
     m->global_transpose = 0;
 
@@ -1026,7 +1026,7 @@ static void avp_parse_next_position(AvpModule* m, AvpVoiceInfo* vi, bool update_
 // Stop and reset
 
 static void avp_stop_and_reset(AvpModule* m) {
-    m->master_volume = 64;
+    m->master_volume = m->master_volume_init;
     m->master_volume_fade_speed = -1;
     m->master_volume_fade_counter = 0;
     m->speed_variation_counter = 0;
@@ -1067,8 +1067,8 @@ static void avp_do_vibrato(AvpModule* m, AvpVoiceInfo* vi) {
                 vi->vibrato_count_direction = false;
                 vi->vibrato_counter = 0;
 
-                vi->period = avp_get_period(vi->note, vi->transpose);
-                vi->vibrato_speed = (uint16_t)(vi->period - avp_get_period((uint8_t)(vi->note + 1), vi->transpose));
+                vi->period = avp_get_period(m, vi->note, vi->transpose);
+                vi->vibrato_speed = (uint16_t)(vi->period - avp_get_period(m, (uint8_t)(vi->note + 1), vi->transpose));
 
                 if (m->vibrato_version == 1) {
                     for (;;) {
@@ -1131,7 +1131,7 @@ static void avp_do_set_note(AvpModule* m, AvpVoiceInfo* vi) {
                 note += vi->note;
             }
         }
-        vi->period = avp_get_period(note, 0);
+        vi->period = avp_get_period(m, note, 0);
     }
 }
 
@@ -1148,7 +1148,7 @@ static void avp_do_set_fixed_sample(AvpModule* m, AvpVoiceInfo* vi) {
     }
 }
 
-static void avp_set_arpeggio(AvpVoiceInfo* vi, int index) {
+static void avp_set_arpeggio(const AvpModule* m, AvpVoiceInfo* vi, int index) {
     uint8_t note;
     int8_t arp_value = vi->instrument->arpeggio_table[index & 3];
     if (arp_value >= 0)
@@ -1162,7 +1162,7 @@ static void avp_set_arpeggio(AvpVoiceInfo* vi, int index) {
             note -= (uint8_t)(arp_value & 0x3f);
         note = (uint8_t)(note + vi->transpose);
     }
-    vi->period = avp_get_period(note, 0);
+    vi->period = avp_get_period(m, note, 0);
 }
 
 static void avp_do_set_sample(AvpModule* m, AvpVoiceInfo* vi) {
@@ -1177,9 +1177,9 @@ static void avp_do_set_sample(AvpModule* m, AvpVoiceInfo* vi) {
 static void avp_do_arpeggio(AvpModule* m, AvpVoiceInfo* vi) {
     if (m->have_arpeggio && ((vi->enabled_effects_flag & 0x20) != 0)) {
         if (vi->stop_reset_effect_delay != 0)
-            avp_set_arpeggio(vi, vi->tick_counter);
+            avp_set_arpeggio(m, vi, vi->tick_counter);
         else if (!vi->stop_reset_effect)
-            vi->period = avp_get_period(vi->note, vi->transpose);
+            vi->period = avp_get_period(m, vi->note, vi->transpose);
     }
 }
 
@@ -1256,7 +1256,7 @@ static void avp_run_effects1(AvpModule* m, AvpVoiceInfo* vi) {
     avp_do_set_fixed_sample(m, vi);
 
     if (m->have_set_arpeggio && ((vi->enabled_effects_flag & 0x08) != 0))
-        avp_set_arpeggio(vi, vi->tick_counter & 3);
+        avp_set_arpeggio(m, vi, vi->tick_counter & 3);
     else {
         avp_do_set_sample(m, vi);
         avp_do_arpeggio(m, vi);
@@ -1521,7 +1521,7 @@ static void avp_parse_next_track_position(AvpModule* m, int channel, AvpVoiceInf
     }
 
     vi->note = (uint8_t)(vi->note + m->global_transpose);
-    vi->period = avp_get_period(vi->note, vi->transpose);
+    vi->period = avp_get_period(m, vi->note, vi->transpose);
 
     if (ch->play_pending) {
         ch->started_period = vi->period;
@@ -1671,7 +1671,44 @@ static bool avp_identify(AvpModule* m, const uint8_t* data, size_t size) {
     if (!avp_extract_init(&scan, buf_len, start_offset, &m->sub_song_list_offset, &m->position_lists_offset))
         return false;
 
-    return avp_extract_play(m, &scan, buf_len, start_offset);
+    if (!avp_extract_play(m, &scan, buf_len, start_offset))
+        return false;
+
+    // Extract initial master volume from `lea disp(pc),a1` + `move.w $2(a1),$8(a1)` if present
+    m->master_volume_init = 64;
+    for (int i = 0; i + 6 <= (int)buf_len; i += 2) {
+        if (data[i] == 0x33 && data[i + 1] == 0x69 && data[i + 2] == 0x00 && data[i + 3] == 0x02 && data[i + 4] == 0x00
+            && data[i + 5] == 0x08) {
+            for (int back = 4; back <= 256 && i - back >= 0; back += 2) {
+                int off = i - back;
+                if (data[off] == 0x43 && data[off + 1] == 0xfa) {
+                    int16_t disp = (int16_t)((data[off + 2] << 8) | data[off + 3]);
+                    int a1 = off + 2 + disp;
+                    if (a1 >= 0 && a1 + 4 <= scan.length) {
+                        uint16_t mv = (uint16_t)((data[a1 + 2] << 8) | data[a1 + 3]);
+                        if (mv <= 64)
+                            m->master_volume_init = mv;
+                    }
+                    break;
+                }
+            }
+            break;
+        }
+    }
+
+    // Extract the embedded 85-word period table by locating {848, 800, 753, 713} at index 48
+    memcpy(m->periods, avp_periods, sizeof(avp_periods));
+    static const uint8_t period_sig[8] = { 0x03, 0x50, 0x03, 0x20, 0x02, 0xf1, 0x02, 0xc9 };
+    for (size_t i = 96; i + 74 <= size; i += 2) {
+        if (memcmp(data + i, period_sig, sizeof(period_sig)) == 0) {
+            size_t pt_start = i - 96;
+            for (int j = 0; j < 85; j++)
+                m->periods[j] = (uint16_t)((data[pt_start + (size_t)j * 2] << 8) | data[pt_start + (size_t)j * 2 + 1]);
+            break;
+        }
+    }
+
+    return true;
 }
 
 AvpModule* avp_create(const uint8_t* data, size_t size) {
@@ -1788,10 +1825,12 @@ uint32_t avp_ticks_per_step(const AvpModule* module, int subsong) {
         const uint32_t speed = module->speed_variation_speed_init;
         return speed == 0 ? 0 : (256U + speed / 2) / speed;
     }
-    // A table entry of n holds the step for n + 1 ticks; the eight entries run in turn.
+    // A table entry of n >= 0 holds the step for n + 1 ticks; negative entries step on the next tick.
     uint32_t sum = 0;
-    for (int i = 0; i < 8; i++)
-        sum += (uint32_t)module->song_info_list[subsong].speed_variation[i] + 1U;
+    for (int i = 0; i < 8; i++) {
+        int8_t v = module->song_info_list[subsong].speed_variation[i];
+        sum += v > 0 ? (uint32_t)v + 1U : 1U;
+    }
     return (sum + 4U) / 8U;
 }
 
@@ -1800,4 +1839,31 @@ AvpVoiceState avp_voice_state(const AvpModule* module, int voice) {
         return (AvpVoiceState) { .period = 0, .instrument = -1 };
     const AvpChannel* c = &module->channels[voice];
     return (AvpVoiceState) { .period = c->started_period, .instrument = c->started_instrument };
+}
+
+int avp_sample_count(const AvpModule* module) {
+    return module ? module->num_instruments : 0;
+}
+
+bool avp_sample_pcm(const AvpModule* module, int instrument, const int8_t** data, uint32_t* length,
+                    uint32_t* loop_start, uint32_t* loop_length) {
+    if (!module || instrument < 0 || instrument >= module->num_instruments)
+        return false;
+    const AvpSample* sample = avp_sample_for(module, module->instruments[instrument].sample_number);
+    if (sample->sample_data == nullptr)
+        return false;
+    // the player plays length words of the data and never reads past what the file holds
+    uint32_t frames = sample->length * 2U;
+    if (frames > sample->data_size)
+        frames = sample->data_size;
+    if (frames == 0)
+        return false;
+    *data = sample->sample_data;
+    *length = frames;
+    const bool loops = sample->loop_length > 1 && sample->loop_start < frames;
+    *loop_start = loops ? sample->loop_start : 0;
+    *loop_length = loops ? sample->loop_length * 2U : 0;
+    if (*loop_start + *loop_length > frames)
+        *loop_length = frames - *loop_start;
+    return true;
 }

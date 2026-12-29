@@ -47,6 +47,14 @@ static void maniacsofnoise_metadata(void* user_data, const NuadeMetadataSink* si
     sink->set_tag(sink->ctx, NUADE_META_FORMAT, "Maniacs of Noise");
 }
 
+#define MON_GRID_TICKS 6 // voices run independently: display grid only
+
+static uint32_t maniacsofnoise_grid_ticks(void* user_data, uint32_t subsong) {
+    (void)user_data;
+    (void)subsong;
+    return MON_GRID_TICKS;
+}
+
 static uint32_t maniacsofnoise_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_t cap) {
     const MonPlayer* player = (const MonPlayer*)user_data;
     const uint32_t count = cap < MON_VOICES ? cap : MON_VOICES;
@@ -55,6 +63,22 @@ static uint32_t maniacsofnoise_voice_info(void* user_data, NuadeVoiceInfo* out, 
         out[i] = (NuadeVoiceInfo) { .note = v.note, .instrument = v.instrument };
     }
     return count;
+}
+
+static uint32_t maniacsofnoise_sample_count(void* user_data) {
+    return ((const MonPlayer*)user_data)->module.instrument_count;
+}
+
+static bool maniacsofnoise_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const int8_t* data;
+    uint32_t frames, loop_start, loop_frames;
+    if (!mon_instrument_pcm((const MonPlayer*)user_data, n, &data, &frames, &loop_start, &loop_frames)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = data, .frames = frames, .bits = 8, .loop_start = loop_start, .loop_frames = loop_frames
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_maniacsofnoise = {
@@ -70,6 +94,9 @@ const NuadePlayer nuade_player_maniacsofnoise = {
     .tick = maniacsofnoise_tick,
     .metadata = maniacsofnoise_metadata,
     .voice_info = maniacsofnoise_voice_info,
+    .grid_ticks = maniacsofnoise_grid_ticks,
+    .sample_count = maniacsofnoise_sample_count,
+    .sample_get = maniacsofnoise_sample_get,
 };
 
 MonPlayer* mon_from_nuade(NuadeSong* song) {

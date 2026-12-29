@@ -1213,11 +1213,15 @@ static bool load_sample_info(DwModule* m, DwStream* stream) {
 // LoadSampleData
 
 static bool load_sample_data(DwModule* m, DwStream* stream) {
+    if (m->sample_data_offset < 0 || (size_t)m->sample_data_offset > stream->size)
+        return false;
     stream_seek(stream, (size_t)m->sample_data_offset);
 
     for (int i = 0; i < m->number_of_samples; i++) {
         DwSample* sample = &m->samples[i];
 
+        if (stream->size - stream->pos < 6)
+            return false;
         sample->length = stream_read_be32(stream);
 
         uint16_t frequency = stream_read_be16(stream);
@@ -1225,7 +1229,7 @@ static bool load_sample_data(DwModule* m, DwStream* stream) {
             frequency = 1; // Avoid division by zero
         sample->fine_tune_period = (uint16_t)(3579545U / frequency);
 
-        if (stream->pos + sample->length > stream->size)
+        if (sample->length > stream->size - stream->pos)
             return false;
 
         sample->data_size = sample->length;
@@ -1340,7 +1344,7 @@ static void initialize_sound(DwModule* m, int sub_song) {
 
     m->ended = false;
     m->loop_count = 0;
-    m->end_reached_mask = 0; // rePlayer
+    m->end_reached_mask = 0;
 }
 
 // Paula channel helpers
@@ -1428,14 +1432,10 @@ static void handle_end_of_track_effect(DwModule* m, DwChannelInfo* ch) {
         ch->current_position = (uint16_t)(ch->restart_position + 1);
 
         // OnEndReached per channel
-        // rePlayer begin
-//         m->end_reached_count++;
-//         if (m->end_reached_count >= (uint32_t)m->number_of_channels) {
-//             if (m->end_reached_count % (uint32_t)m->number_of_channels == 0)
         m->end_reached_mask |= 1u << ch->channel_number;
         if (m->end_reached_mask == (1u << m->number_of_channels) - 1u) {
+            m->loop_count++;
             m->end_reached_mask = 0;
-                m->loop_count++;
 
             m->playing_info.transpose = 0;
             m->playing_info.volume_fade_speed = 0;
@@ -1654,9 +1654,11 @@ static void read_track_commands(DwModule* m, DwChannelInfo* ch, DwPaulaChannel* 
                 if (m->enable_sample_transpose)
                     track_byte = (uint8_t)(track_byte + ch->current_sample_info->transpose);
 
-                if (m->enable_channel_transpose)
+                if (m->enable_channel_transpose) {
+                    if (m->enable_global_transpose)
+                        track_byte = (uint8_t)(track_byte + m->playing_info.transpose);
                     track_byte = (uint8_t)(track_byte + ch->transpose);
-                else {
+                } else {
                     // Old players store the note after it has been transposed in the note field
                     ch->note = track_byte;
                 }
@@ -2057,5 +2059,29 @@ bool dw_voice_started(const DwModule* module, int voice, int* note, int* instrum
     const DwChannelInfo* ch = &module->channels[voice];
     *note = ch->started_note;
     *instrument = ch->started_instrument;
+    return true;
+}
+
+int dw_sample_count(const DwModule* module) {
+    return module ? module->number_of_samples : 0;
+}
+
+bool dw_sample_pcm(const DwModule* module, int sample, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                   uint32_t* loop_length) {
+    if (!module || sample < 0 || sample >= module->number_of_samples)
+        return false;
+    if (module->enable_square_waveform && sample == module->square_waveform_sample_number)
+        return false;
+    const DwSample* s = &module->samples[sample];
+    if (s->sample_data == nullptr || s->length == 0)
+        return false;
+    *data = s->sample_data;
+    *length = s->length;
+    *loop_start = 0;
+    *loop_length = 0;
+    if (s->loop_start >= 0 && (uint32_t)s->loop_start < s->length) {
+        *loop_start = (uint32_t)s->loop_start;
+        *loop_length = s->length - (uint32_t)s->loop_start;
+    }
     return true;
 }

@@ -119,7 +119,11 @@ const JoAVersion* jo_a_detect(const JoModule* m) {
 
 // The eagleplayer counts the song records between the table and the first track list
 int jo_a_subsong_count(const JoAVersion* version, const JoModule* m) {
-    const int count = (int)((jom_u16(m, version->songs) - version->songs) / version->song_size);
+    const uint16_t end = jom_u16(m, version->songs);
+    if (end <= version->songs) {
+        return 1;
+    }
+    const int count = (int)((end - version->songs) / version->song_size);
     return count > 0 ? count : 1;
 }
 
@@ -600,8 +604,29 @@ JoTickResult jo_a_tick(JoA* a, const JoModule* m, NuadeVoices* voices) {
 JoVoiceState jo_a_voice_state(const JoA* a, int voice) {
     const JoAVoice* v = &a->voices[voice];
     if (a->version == nullptr) {
-        return jo_shown_state(false, 0, 0);
+        return jo_shown_state(false, 0, -1);
     }
     return jo_shown_state(v->started && !v->rest, a->paula[voice].period,
                           (uint16_t)(v->sample_entry - a->version->first_entry) / SAMPLE_RECORD_SIZE);
+}
+
+// The sample records lie from the one the first sample entry names to the silence behind them.
+static uint32_t first_record(const JoAVersion* version) {
+    return version->samples + jom_offset16(version->first_entry);
+}
+
+uint32_t jo_a_instrument_count(const JoAVersion* version) {
+    const uint32_t first = first_record(version);
+    return version->silence > first ? (version->silence - first) / SAMPLE_RECORD_SIZE : 0;
+}
+
+// The Paula registers cover the first block of the sample: the replayer starts the sample with it and repeats it
+// unless the sample program sets another.
+bool jo_a_instrument_sound(const JoAVersion* version, const JoModule* m, uint32_t number, JoSound* out) {
+    if (number >= jo_a_instrument_count(version)) {
+        return false;
+    }
+    const Sample sample = read_sample(m, first_record(version) + number * SAMPLE_RECORD_SIZE);
+    const uint32_t bytes = 2u * sample.length;
+    return jo_make_sound(m, sample.start & ~1u, bytes, sample.start & ~1u, bytes, out);
 }

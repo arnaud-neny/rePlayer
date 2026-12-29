@@ -54,10 +54,7 @@ static void syntracker_metadata(void* user_data, const NuadeMetadataSink* sink) 
     const StkPlayer* player = (const StkPlayer*)user_data;
     sink->set_tag(sink->ctx, NUADE_META_FORMAT, "SynTracker");
     for (int i = 0; i < STK_INSTRUMENTS; i++) {
-        const char* name = stk_instrument_name(player, i);
-        if (name[0] != '\0') {
-            sink->add_instrument(sink->ctx, (uint32_t)i, name);
-        }
+        sink->add_instrument(sink->ctx, (uint32_t)i, stk_instrument_name(player, i));
     }
 }
 
@@ -87,7 +84,8 @@ static uint32_t syntracker_voice_info(void* user_data, NuadeVoiceInfo* out, uint
 
 static NuadeTrackerInfoResult syntracker_tracker_info(void* user_data, const NuadePosition* at) {
     const StkPlayer* player = (const StkPlayer*)user_data;
-    if ((int)at->order >= stk_order_count(player)) {
+    const int count = stk_order_count(player);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -121,10 +119,33 @@ static NuadePatternCell syntracker_cell(const void* ctx, uint32_t order, uint32_
 static uint32_t syntracker_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                          int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
     const StkPlayer* player = (const StkPlayer*)user_data;
-    if ((int)at->order >= stk_order_count(player)) {
+    const int count = stk_order_count(player);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return 0;
     }
     return nuade_tracker_fill(at, STK_VOICES, STK_ROWS, channel, row_lo, row_hi, out, cap, syntracker_cell, user_data);
+}
+
+static uint32_t syntracker_sample_count(void* user_data) {
+    (void)user_data;
+    return STK_INSTRUMENTS;
+}
+
+static bool syntracker_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const StkPlayer* player = (const StkPlayer*)user_data;
+    const int8_t* data;
+    uint32_t frames, loop_start, loop_frames;
+    if (!stk_instrument_pcm(player, (int)n, &data, &frames, &loop_start, &loop_frames)) {
+        return false;
+    }
+    *out = (NuadeExportSample) { .index = n,
+                                 .name = stk_instrument_name(player, (int)n),
+                                 .data = data,
+                                 .frames = frames,
+                                 .bits = 8,
+                                 .loop_start = loop_start,
+                                 .loop_frames = loop_frames };
+    return true;
 }
 
 const NuadePlayer nuade_player_syntracker = {
@@ -143,6 +164,8 @@ const NuadePlayer nuade_player_syntracker = {
     .voice_info = syntracker_voice_info,
     .tracker_info = syntracker_tracker_info,
     .tracker_cells = syntracker_tracker_cells,
+    .sample_count = syntracker_sample_count,
+    .sample_get = syntracker_sample_get,
 };
 
 StkPlayer* stk_from_nuade(NuadeSong* song) {

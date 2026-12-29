@@ -70,6 +70,13 @@ bool h7v_start(H7vPlayer* player, int subsong, uint32_t sample_rate, NuadeVoices
     return true;
 }
 
+// A track that is muted, or whose current instrument is, stays out of the stereo mix.
+
+bool h7v_track_muted(const H7vSong* song, int track, const NuadeVoices* voices) {
+    return nuade_voice_muted(voices, (uint32_t)track)
+           || nuade_instrument_muted(voices, song->voices[track].last_instrument);
+}
+
 static void apply_sequencer_output(H7vMixer* mixer, H7vSequencerOutput output) {
     if (output.tempo_changed) {
         h7v_mixer_set_tempo(mixer, output.tempo_offset);
@@ -161,19 +168,54 @@ H7vTickResult h7v_tick(H7vPlayer* player, NuadeVoices* voices) {
         run_sequencers(player, 0, H7V_PAULA_TRACKS);
     }
 
-    h7v_mixer_mix(mixer, s);
+    h7v_mixer_mix(mixer, s, voices);
     mixer->next ^= 1;
     output->volume = H7V_MIX_VOLUME;
 
     for (int i = 0; i < H7V_PAULA_TRACKS; i++) {
         nuade_paula_channel_sync(&s->voices[i].paula, k_paula_channel[i], voices);
+        if (h7v_track_muted(s, i, voices)) {
+            nuade_voice_set_volume(voices, k_paula_channel[i], 0.0f);
+        }
     }
     nuade_paula_channel_sync(output, MIX_CHANNEL, voices);
     return (H7vTickResult) { .length = playing_words * 2 * output->period + margin, .looped = s->looped };
 }
 
+uint32_t h7v_sample_count(const H7vPlayer* player) {
+    return player->module.sample_count;
+}
+
+bool h7v_sample_pcm(const H7vPlayer* player, uint32_t n, const int8_t** data, uint32_t* frames, uint32_t* loop_start,
+                    uint32_t* loop_frames) {
+    const H7vModule* m = &player->module;
+    if (n >= m->sample_count || n > UINT8_MAX) {
+        return false;
+    }
+    const H7vSampleRecord r = h7v_sample_record(m, (uint8_t)n);
+    const uint64_t length = (uint64_t)r.length * 2;
+    const uint64_t offset = (uint64_t)m->sample_data + r.start;
+    if (length == 0 || offset + length > m->size) {
+        return false;
+    }
+    *data = (const int8_t*)m->data + offset;
+    *frames = (uint32_t)length;
+    // a repeat of one word (or none) is the "no loop" the replayer writes
+    const bool loops = r.loop_length > 1 && (uint64_t)r.loop_offset + (uint64_t)r.loop_length * 2 <= length;
+    *loop_start = loops ? r.loop_offset : 0;
+    *loop_frames = loops ? (uint32_t)r.loop_length * 2 : 0;
+    return true;
+}
+
 int h7v_speed(const H7vPlayer* player) {
     return player->song.speed;
+}
+
+int h7v_subsong_speed(const H7vPlayer* player, int subsong) {
+    if (player == nullptr || subsong < 0 || subsong >= player->module.subsong_count) {
+        return 0;
+    }
+    return (int)h7v_subsong(&player->module, (uint32_t)subsong + 1).speed;
 }
 
 H7vTrackState h7v_track_state(const H7vPlayer* player, int track) {

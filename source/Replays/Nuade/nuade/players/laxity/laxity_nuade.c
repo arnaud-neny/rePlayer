@@ -88,7 +88,8 @@ static uint32_t laxity_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_t
 
 static NuadeTrackerInfoResult laxity_tracker_info(void* user_data, const NuadePosition* at) {
     const LxPlayer* player = (const LxPlayer*)user_data;
-    if ((int)at->order >= lx_order_count(player)) {
+    const int count = lx_order_count(player);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -124,11 +125,34 @@ static NuadePatternCell laxity_cell(const void* ctx, uint32_t order, uint32_t ch
 static uint32_t laxity_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                      int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
     const LxPlayer* player = (const LxPlayer*)user_data;
-    if ((int)at->order >= lx_order_count(player)) {
+    const int count = lx_order_count(player);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return 0;
     }
     return nuade_tracker_fill(at, LX_VOICES, (uint32_t)lx_position(player).rows, channel, row_lo, row_hi, out, cap,
                               laxity_cell, user_data);
+}
+
+static uint32_t laxity_sample_count(void* user_data) {
+    return (uint32_t)lx_instrument_count((const LxPlayer*)user_data);
+}
+
+// Instrument n of the nuade API is the cell's instrument n + 1.
+static bool laxity_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const LxPlayer* player = (const LxPlayer*)user_data;
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!lx_instrument_pcm(player, (int)n + 1, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    *out = (NuadeExportSample) { .index = n,
+                                 .name = lx_instrument_name(player, (int)n + 1),
+                                 .data = data,
+                                 .frames = length,
+                                 .bits = 8,
+                                 .loop_start = loop_start,
+                                 .loop_frames = loop_length };
+    return true;
 }
 
 const NuadePlayer nuade_player_laxity = {
@@ -147,6 +171,8 @@ const NuadePlayer nuade_player_laxity = {
     .voice_info = laxity_voice_info,
     .tracker_info = laxity_tracker_info,
     .tracker_cells = laxity_tracker_cells,
+    .sample_count = laxity_sample_count,
+    .sample_get = laxity_sample_get,
 };
 
 LxPlayer* lx_from_nuade(NuadeSong* song) {

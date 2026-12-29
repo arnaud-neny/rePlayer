@@ -59,6 +59,14 @@ static void stevebarrett_metadata(void* user_data, const NuadeMetadataSink* sink
     sink->set_tag(sink->ctx, NUADE_META_FORMAT, sbr_format_name((const SbrPlayer*)user_data));
 }
 
+#define SBR_GRID_TICKS 6 // voices run independently: display grid only
+
+static uint32_t stevebarrett_grid_ticks(void* user_data, uint32_t subsong) {
+    (void)user_data;
+    (void)subsong;
+    return SBR_GRID_TICKS;
+}
+
 static uint32_t stevebarrett_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_t cap) {
     const SbrPlayer* player = (const SbrPlayer*)user_data;
     const uint32_t n = cap < SBR_VOICES ? cap : SBR_VOICES;
@@ -67,6 +75,23 @@ static uint32_t stevebarrett_voice_info(void* user_data, NuadeVoiceInfo* out, ui
         out[i] = (NuadeVoiceInfo) { .note = nuade_period_to_note(v.period), .instrument = v.instrument };
     }
     return n;
+}
+
+static uint32_t stevebarrett_sample_count(void* user_data) {
+    return sbr_instrument_count((const SbrPlayer*)user_data);
+}
+
+static bool stevebarrett_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const SbrPlayer* player = (const SbrPlayer*)user_data;
+    const int8_t* data;
+    uint32_t frames, loop_start, loop_frames;
+    if (!sbr_instrument_pcm(player, n, &data, &frames, &loop_start, &loop_frames)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = data, .frames = frames, .bits = 8, .loop_start = loop_start, .loop_frames = loop_frames
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_stevebarrett = {
@@ -82,6 +107,9 @@ const NuadePlayer nuade_player_stevebarrett = {
     .tick = stevebarrett_tick,
     .metadata = stevebarrett_metadata,
     .voice_info = stevebarrett_voice_info,
+    .grid_ticks = stevebarrett_grid_ticks,
+    .sample_count = stevebarrett_sample_count,
+    .sample_get = stevebarrett_sample_get,
 };
 
 SbrPlayer* sbr_from_nuade(NuadeSong* song) {

@@ -59,6 +59,14 @@ static void thomashermann_metadata(void* user_data, const NuadeMetadataSink* sin
     sink->set_tag(sink->ctx, NUADE_META_FORMAT, "Thomas Hermann");
 }
 
+#define THM_GRID_TICKS 6 // voices run independently: display grid only
+
+static uint32_t thomashermann_grid_ticks(void* user_data, uint32_t subsong) {
+    (void)user_data;
+    (void)subsong;
+    return THM_GRID_TICKS;
+}
+
 static uint32_t thomashermann_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_t cap) {
     const ThmPlayer* player = (const ThmPlayer*)user_data;
     const uint32_t n = cap < THM_VOICES ? cap : THM_VOICES;
@@ -67,6 +75,23 @@ static uint32_t thomashermann_voice_info(void* user_data, NuadeVoiceInfo* out, u
         out[i] = (NuadeVoiceInfo) { .note = nuade_period_to_note(v.period), .instrument = v.instrument };
     }
     return n;
+}
+
+static uint32_t thomashermann_sample_count(void* user_data) {
+    return thm_instrument_count((const ThmPlayer*)user_data);
+}
+
+static bool thomashermann_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const ThmPlayer* player = (const ThmPlayer*)user_data;
+    const int8_t* data;
+    uint32_t frames, loop_start, loop_frames;
+    if (!thm_instrument_pcm(player, n, &data, &frames, &loop_start, &loop_frames)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = data, .frames = frames, .bits = 8, .loop_start = loop_start, .loop_frames = loop_frames
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_thomashermann = {
@@ -82,6 +107,9 @@ const NuadePlayer nuade_player_thomashermann = {
     .tick = thomashermann_tick,
     .metadata = thomashermann_metadata,
     .voice_info = thomashermann_voice_info,
+    .grid_ticks = thomashermann_grid_ticks,
+    .sample_count = thomashermann_sample_count,
+    .sample_get = thomashermann_sample_get,
 };
 
 ThmPlayer* thm_from_nuade(NuadeSong* song) {

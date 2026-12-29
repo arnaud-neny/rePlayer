@@ -1040,12 +1040,10 @@ static bool bd_load_sample_info(BdModule* mod) {
         uint32_t sample_data_offset = read_be32(data + info_pos);
         info_pos += 4;
 
-        sample->loop_offset = read_be32(data + info_pos);
-        const uint32_t raw_loop_offset = sample->loop_offset;
+        const uint32_t raw_loop_offset = read_be32(data + info_pos);
         info_pos += 4;
-        if (sample->loop_offset > 0) {
-            sample->loop_offset -= sample_data_offset;
-        }
+        const bool loop_before_sample = raw_loop_offset > 0 && raw_loop_offset < sample_data_offset;
+        sample->loop_offset = raw_loop_offset >= sample_data_offset ? raw_loop_offset - sample_data_offset : 0;
 
         sample->length = read_be16(data + info_pos);
         info_pos += 2;
@@ -1080,22 +1078,24 @@ static bool bd_load_sample_info(BdModule* mod) {
 
         // Load sample data
         const uint64_t abs_sample_offset = (uint64_t)table_offset + sample_data_offset;
-        int sample_end1 = sample->length * 2;
-        int sample_end2 = (int)(sample->loop_offset + sample->loop_length * 2);
-        int sample_len = sample_end1 > sample_end2 ? sample_end1 : sample_end2;
+        const uint64_t sample_end1 = (uint64_t)sample->length * 2u;
+        const uint64_t sample_end2
+            = loop_before_sample ? 0 : (uint64_t)sample->loop_offset + (uint64_t)sample->loop_length * 2u;
+        const uint64_t sample_len = sample_end1 > sample_end2 ? sample_end1 : sample_end2;
 
         // A loop that does not lie inside the sample data is not playable.
-        if ((uint64_t)sample->loop_offset + (uint64_t)sample->loop_length * 2u
-            > (uint64_t)(sample_len > 0 ? sample_len : 0)) {
+        if (loop_before_sample || sample_end2 > sample_len) {
+            sample->loop_offset = 0;
             sample->loop_length = 0;
         }
 
-        if (sample_len <= 0) {
+        if (sample_len == 0) {
             sample->sample_data = nullptr;
+            sample->sample_length = 0;
             continue;
         }
 
-        if (abs_sample_offset + (uint64_t)sample_len > size) {
+        if (sample_len > UINT32_MAX || abs_sample_offset > size || sample_len > size - abs_sample_offset) {
             free(offset_table);
             return false;
         }
@@ -1105,6 +1105,7 @@ static bool bd_load_sample_info(BdModule* mod) {
             free(offset_table);
             return false;
         }
+        sample->sample_length = (uint32_t)sample_len;
 
         memcpy(sample->sample_data, data + (size_t)abs_sample_offset, (size_t)sample_len);
     }
@@ -2060,6 +2061,40 @@ bool bd_tick(BdModule* module) {
     const bool looped = bd_player_tick(module);
     bd_sync_voices(p);
     return looped;
+}
+
+uint32_t bd_sample_count(const BdModule* module) {
+    return module != nullptr ? (uint32_t)module->sample_count : 0;
+}
+
+bool bd_sample_pcm(const BdModule* module, uint32_t sample, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                   uint32_t* loop_length) {
+    if (module == nullptr || sample >= module->sample_count) {
+        return false;
+    }
+    const BdSample* s = &module->samples[sample];
+    if (s->sample_data == nullptr || s->sample_length == 0) {
+        return false;
+    }
+    // the loader keeps the first part and the loop, and drops a loop that is not inside the data
+    const uint64_t first = (uint64_t)s->length * 2u;
+    const uint64_t loop_end = s->loop_length > 1 ? (uint64_t)s->loop_offset + (uint64_t)s->loop_length * 2u : 0;
+    uint64_t end = first > loop_end ? first : loop_end;
+    if (end > s->sample_length) {
+        end = s->sample_length;
+    }
+    if (end == 0) {
+        return false;
+    }
+    *data = s->sample_data;
+    *length = (uint32_t)end;
+    *loop_start = 0;
+    *loop_length = 0;
+    if (s->loop_length > 1 && (uint64_t)s->loop_offset + (uint64_t)s->loop_length * 2u <= end) {
+        *loop_start = s->loop_offset;
+        *loop_length = s->loop_length * 2u;
+    }
+    return true;
 }
 
 bool bd_voice_started(const BdModule* module, uint32_t voice, int32_t* note, int32_t* instrument) {

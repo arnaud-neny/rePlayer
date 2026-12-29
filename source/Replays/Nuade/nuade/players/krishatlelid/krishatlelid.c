@@ -292,7 +292,7 @@ static void stop_song(KhPlayer* player) {
 static void track_started_over(KhPlayer* player, KhVoice* voice) {
     voice->started_over = true;
     for (uint32_t i = 0; i < KH_VOICES; i++) {
-        if (!player->voices[i].started_over) {
+        if (player->voices[i].active && !player->voices[i].started_over) {
             return;
         }
     }
@@ -601,4 +601,21 @@ uint16_t kh_voice_period(const KhPlayer* player, uint32_t voice) {
 
 int32_t kh_voice_instrument(const KhPlayer* player, uint32_t voice) {
     return player->voices[voice].instrument_index;
+}
+
+uint32_t kh_instrument_count(const KhPlayer* player) {
+    return kh_module_instrument_count(&player->module);
+}
+
+bool kh_instrument_pcm(const KhPlayer* player, uint32_t index, const int8_t** data, uint32_t* length,
+                       uint32_t* loop_start, uint32_t* loop_length) {
+    KhSound sound;
+    if (!kh_module_instrument_sound(&player->module, index, &sound)) {
+        return false;
+    }
+    *data = sound.data;
+    *length = sound.length;
+    *loop_start = sound.loop_start;
+    *loop_length = sound.loop_length;
+    return true;
 }

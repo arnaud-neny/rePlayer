@@ -128,16 +128,19 @@ typedef struct SfSongInfo {
 
 typedef struct SfChannel {
     bool active;
-    bool muted;
     int8_t* sample_data;
+    uint32_t sample_data_size;
     uint32_t sample_offset;
     uint32_t sample_length;
     uint32_t loop_start;
     uint32_t loop_length;
     uint16_t period;
     uint16_t volume;
-    bool play_pending; // a new sample starts at the end of this tick
-    int note;          // the note and instrument of the sample last started, -1 before the first
+    bool play_pending;  // a new sample starts at the end of this tick
+    bool queue_pending; // a deferred release tail queues at the end of this tick
+    uint32_t queue_offset;
+    uint32_t queue_length;
+    int note; // the note and instrument of the sample last started, -1 before the first
     int instrument;
 } SfChannel;
 
@@ -156,6 +159,7 @@ struct SfModule {
     // Original instruments (keyed by offset)
     SfInstrument original_instruments[SF_MAX_INSTRUMENTS];
     uint32_t original_instrument_offsets[SF_MAX_INSTRUMENTS];
+    uint8_t original_instrument_numbers[SF_MAX_INSTRUMENTS]; // the sound table number a DefineInstrument gives it
     int num_original_instruments;
 
     // Playing state
@@ -191,7 +195,6 @@ int sf_subsong_count(const SfModule* module);
 bool sf_start(SfModule* module, int subsong, NuadeVoices* voices);
 
 int sf_channel_count(const SfModule* module);
-void sf_set_channel_mask(SfModule* module, uint32_t mask);
 
 // Run one player tick and set the voices.
 SfTickEvents sf_tick(SfModule* module);
@@ -202,6 +205,10 @@ bool sf_voice_last_note(const SfModule* module, int channel, int* note, int* ins
 
 // Edit API
 int sf_get_instrument_count(const SfModule* module);
+// The waveform of instrument definition `n` (0 to sf_get_instrument_count - 1) as the song plays it: `number` is the
+// sound number the song uses it by. False when the definition holds no data.
+bool sf_instrument_pcm(const SfModule* module, int n, uint32_t* number, const int8_t** data, uint32_t* frames,
+                       uint32_t* loop_start, uint32_t* loop_frames);
 float sf_get_instrument_param(const SfModule* module, int inst, const char* param);
 void sf_set_instrument_param(SfModule* module, int inst, const char* param, float value);
 size_t sf_export(const SfModule* module, uint8_t* out, size_t max_size);

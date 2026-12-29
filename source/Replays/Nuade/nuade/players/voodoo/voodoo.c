@@ -168,6 +168,11 @@ static VsTable* vs_get_table(VsModule* m, int idx) {
     return nullptr;
 }
 
+VsWaveform* vs_sample_waveform(const VsModule* m, int number) {
+    const VsSampleRef* ref = &m->all_samples[number];
+    return &m->subsongs[ref->song].data[ref->data_idx].u.waveform;
+}
+
 static VsWaveform* vs_get_waveform(VsModule* m, int idx) {
     VsModuleData* d = vs_get_data(m, idx);
     if (d && (d->type == VS_DATA_WAVEFORM))
@@ -178,13 +183,19 @@ static VsWaveform* vs_get_waveform(VsModule* m, int idx) {
 // IChannel / Paula simulation
 
 static void paula_set_address(VsPaulaChannel* c, const int8_t* data, uint32_t size, uint32_t offset) {
-    c->pending_sample = data;
-    c->pending_size = size;
-    c->pending_offset = offset;
+    if (c->pending_sample != data || c->pending_size != size || c->pending_offset != offset) {
+        c->pending_sample = data;
+        c->pending_size = size;
+        c->pending_offset = offset;
+        c->dirty = true;
+    }
 }
 
 static void paula_set_length(VsPaulaChannel* c, uint16_t length_words) {
-    c->paula_length = length_words;
+    if (c->paula_length != length_words) {
+        c->paula_length = length_words;
+        c->dirty = true;
+    }
 }
 
 static void paula_set_period(VsPaulaChannel* c, uint16_t period) {
@@ -248,6 +259,8 @@ static VsOffsetInfo* load_all_offsets(VsReader* reader, int song_offset, int foo
     int min_offset = footer_offset;
     int capacity = 64;
     VsOffsetInfo* offsets = (VsOffsetInfo*)calloc(capacity, sizeof(VsOffsetInfo));
+    if (!offsets)
+        return nullptr;
     int count = 0;
 
     for (;;) {
@@ -535,8 +548,12 @@ static bool load_subsong(VsModule* m, VsReader* reader, int song_offset, int foo
         return false;
 
     // Allocate data array
-    song->data_count = num_offsets;
     song->data = (VsModuleData*)calloc(num_offsets, sizeof(VsModuleData));
+    if (!song->data) {
+        free(offsets);
+        return false;
+    }
+    song->data_count = num_offsets;
 
     // Load tracks (first pass: load ones already typed as TRACK)
     for (int i = 0; i < num_offsets; i++) {
@@ -720,6 +737,8 @@ static bool load_module(VsModule* m, const uint8_t* data, size_t size) {
         return false;
 
     int* song_offsets = (int*)malloc(song_count * sizeof(int));
+    if (!song_offsets)
+        return false;
     for (int i = 0; i < song_count; i++)
         song_offsets[i] = (int)((uint32_t)footer_offset + (uint32_t)reader_read_b_int32(&reader));
 
@@ -728,8 +747,12 @@ static bool load_module(VsModule* m, const uint8_t* data, size_t size) {
         return false;
     }
 
-    m->num_subsongs = song_count;
     m->subsongs = (VsSongInfo*)calloc(song_count, sizeof(VsSongInfo));
+    if (!m->subsongs) {
+        free(song_offsets);
+        return false;
+    }
+    m->num_subsongs = song_count;
 
     for (int i = 0; i < song_count; i++) {
         if (!load_subsong(m, &reader, song_offsets[i], footer_offset, &m->subsongs[i])) {
@@ -742,7 +765,8 @@ static bool load_module(VsModule* m, const uint8_t* data, size_t size) {
     return true;
 }
 
-// Find sample number (index into all_samples ordering)
+// The sample numbers: every waveform of the file (the single-cycle waveforms and the samples) numbered by its offset in
+// the file, whichever subsong uses it, so that a number means the same sound in every subsong.
 
 static int16_t find_sample_number(VsModule* m, int waveform_idx) {
     if (!m->current_song)
@@ -753,64 +777,59 @@ static int16_t find_sample_number(VsModule* m, int waveform_idx) {
 
     int target_offset = d->u.waveform.offset;
 
-    // Linear search through all waveforms in data order
     for (int i = 0; i < m->num_all_samples; i++) {
-        int idx = m->all_sample_indices[i];
-        VsModuleData* sd = vs_get_data(m, idx);
-        if (sd && sd->type == VS_DATA_WAVEFORM && sd->u.waveform.offset == target_offset)
+        if (vs_sample_waveform(m, i)->offset == target_offset)
             return (int16_t)i;
     }
 
     return -1;
 }
 
-// Build all_samples index for current song
+static int compare_sample_refs(const void* a, const void* b) {
+    const VsSampleRef* ra = (const VsSampleRef*)a;
+    const VsSampleRef* rb = (const VsSampleRef*)b;
+    if (ra->offset != rb->offset)
+        return ra->offset < rb->offset ? -1 : 1;
+    return ra->song - rb->song;
+}
 
-static void build_all_samples(VsModule* m) {
-    if (m->all_sample_indices) {
-        free(m->all_sample_indices);
-        m->all_sample_indices = nullptr;
-    }
-    m->num_all_samples = 0;
+// Build the numbering of the waveforms of all subsongs: sorted by offset, an offset once.
 
-    if (!m->current_song)
-        return;
-
-    // Count waveforms
+static bool build_all_samples(VsModule* m) {
     int count = 0;
-    for (int i = 0; i < m->current_song->data_count; i++) {
-        if (m->current_song->data[i].type == VS_DATA_WAVEFORM)
-            count++;
-    }
-
-    m->all_sample_indices = (int*)malloc(count * sizeof(int));
-    int idx = 0;
-    for (int i = 0; i < m->current_song->data_count; i++) {
-        if (m->current_song->data[i].type == VS_DATA_WAVEFORM)
-            m->all_sample_indices[idx++] = i;
-    }
-    m->num_all_samples = count;
-
-    // Sort by offset (stable ordering)
-    for (int i = 0; i < count - 1; i++) {
-        for (int j = i + 1; j < count; j++) {
-            int oi = m->current_song->data[m->all_sample_indices[i]].u.waveform.offset;
-            int oj = m->current_song->data[m->all_sample_indices[j]].u.waveform.offset;
-            if (oj < oi) {
-                int tmp = m->all_sample_indices[i];
-                m->all_sample_indices[i] = m->all_sample_indices[j];
-                m->all_sample_indices[j] = tmp;
-            }
+    for (int s = 0; s < m->num_subsongs; s++) {
+        for (int i = 0; i < m->subsongs[s].data_count; i++) {
+            if (m->subsongs[s].data[i].type == VS_DATA_WAVEFORM)
+                count++;
         }
     }
+
+    m->all_samples = (VsSampleRef*)malloc((count > 0 ? (size_t)count : 1) * sizeof(VsSampleRef));
+    if (!m->all_samples)
+        return false;
+    int n = 0;
+    for (int s = 0; s < m->num_subsongs; s++) {
+        for (int i = 0; i < m->subsongs[s].data_count; i++) {
+            const VsModuleData* d = &m->subsongs[s].data[i];
+            if (d->type == VS_DATA_WAVEFORM)
+                m->all_samples[n++] = (VsSampleRef) { .song = s, .data_idx = i, .offset = d->u.waveform.offset };
+        }
+    }
+    qsort(m->all_samples, (size_t)n, sizeof(VsSampleRef), compare_sample_refs);
+
+    int unique = 0;
+    for (int i = 0; i < n; i++) {
+        if (unique == 0 || m->all_samples[unique - 1].offset != m->all_samples[i].offset)
+            m->all_samples[unique++] = m->all_samples[i];
+    }
+    m->num_all_samples = unique;
+    return true;
 }
 
 // Initialize sound
 
 static void initialize_sound(VsModule* m, int subsong) {
     m->current_song = &m->subsongs[subsong];
-
-    build_all_samples(m);
 
     for (int i = 0; i < 4; i++) {
         VsVoiceInfo* v = &m->voices[i];
@@ -867,7 +886,9 @@ static void initialize_sound(VsModule* m, int subsong) {
         paula_set_address(c, m->empty_sample, sizeof(m->empty_sample), 0);
     }
 
+    m->all_voices_taken = 0;
     m->loop_count = 0;
+    m->vblank_rem = 0;
 }
 
 // Player: helpers
@@ -1443,8 +1464,7 @@ static void cmd_set_transpose(VsVoiceInfo* v, uint8_t* track) {
 static void cmd_goto(VsModule* m, VsVoiceInfo* v, uint8_t* track) {
     v->track_position = (track[v->track_position] << 8) | track[v->track_position + 1];
 
-    m->all_voices_taken <<= 1;
-    m->all_voices_taken |= 1;
+    m->all_voices_taken |= (uint16_t)(1u << v->channel_number);
 }
 
 static void cmd_set_reset_flags(VsVoiceInfo* v, uint8_t* track) {
@@ -1596,13 +1616,13 @@ static void process_voice(VsModule* m, VsVoiceInfo* v, VsPaulaChannel* c) {
 // Player: play tick
 
 static void play_tick(VsModule* m) {
-    m->all_voices_taken = 0;
-
     for (int i = 0; i < 4; i++)
         process_voice(m, &m->voices[i], &m->channels[i]);
 
-    if (m->all_voices_taken == 15)
+    if (m->all_voices_taken == 0x0f) {
         m->loop_count++;
+        m->all_voices_taken = 0;
+    }
 }
 
 // Voices
@@ -1612,31 +1632,123 @@ static float channel_pan(int channel) {
     return (channel == 0 || channel == 3) ? -1.0f : 1.0f;
 }
 
-// Hand the registers the tick wrote to the voice.
-static void sync_voice(VsModule* m, int channel) {
+// Service any hardware audio-DMA wraps that happened since the last step.
+static void service_wraps(VsModule* m, int channel) {
+    VsVoiceInfo* v = &m->voices[channel];
     VsPaulaChannel* c = &m->channels[channel];
     const uint32_t index = (uint32_t)channel;
 
-    // The silent 32-byte sample Paula starts on runs out a few milliseconds after its period is set, and the audio
-    // interrupt then latches the address the tick just wrote: the one-shot's end is within this tick.
-    if (!c->latched && c->period != 0) {
-        audio_interrupt(m, channel);
+    if (c->period == 0 || !c->latched)
+        return;
+
+    NuadeVoiceState st;
+    nuade_voice_get_state(m->output, index, &st);
+    const uint32_t wraps = st.wraps - c->last_wraps;
+    c->last_wraps = st.wraps;
+
+    if (wraps > 0 && ((v->synthesis_mode & VS_SYNTH_FREQUENCY_MAPPED) || c->dirty)) {
+        for (uint32_t i = 0; i < wraps; i++)
+            audio_interrupt(m, channel);
         nuade_voice_queue(m->output, index, &c->loop);
-        c->latched = true;
+        c->dirty = false;
+    }
+}
+
+// Hand the registers the VBlank tick wrote to the voice.
+static void sync_voice(VsModule* m, int channel) {
+    VsVoiceInfo* v = &m->voices[channel];
+    VsPaulaChannel* c = &m->channels[channel];
+    const uint32_t index = (uint32_t)channel;
+
+    if (c->period != 0) {
+        if (!c->latched) {
+            NuadeVoiceState st;
+            nuade_voice_get_state(m->output, index, &st);
+            c->last_wraps = st.wraps;
+            audio_interrupt(m, channel);
+            nuade_voice_queue(m->output, index, &c->loop);
+            c->latched = true;
+            c->dirty = false;
+        } else if (!(v->synthesis_mode & VS_SYNTH_FREQUENCY_MAPPED) && c->dirty) {
+            audio_interrupt(m, channel);
+            nuade_voice_queue(m->output, index, &c->loop);
+            c->dirty = false;
+        }
     }
 
+    // A muted voice or instrument keeps running; only its volume is dropped.
     const bool silent = c->period == 0;
+    const bool muted
+        = nuade_voice_muted(m->output, index) || nuade_instrument_muted(m->output, m->voices[channel].last_instrument);
     nuade_voice_set_pitch(m->output, index, silent ? 0.0 : nuade_paula_period_hz(c->period));
-    nuade_voice_set_volume(m->output, index, silent ? 0.0f : (float)c->volume / 64.0f);
+    nuade_voice_set_volume(m->output, index, (silent || muted) ? 0.0f : (float)c->volume / 64.0f);
     nuade_voice_set_pan(m->output, index, channel_pan(channel));
+}
+
+static uint32_t next_wrap_clocks(VsModule* m, int channel) {
+    VsVoiceInfo* v = &m->voices[channel];
+    VsPaulaChannel* c = &m->channels[channel];
+    if (c->period == 0 || !c->latched || !(v->synthesis_mode & VS_SYNTH_FREQUENCY_MAPPED))
+        return UINT32_MAX;
+
+    NuadeVoiceState st;
+    nuade_voice_get_state(m->output, (uint32_t)channel, &st);
+    if (!st.playing || st.sample == nullptr || st.sample->length == 0)
+        return UINT32_MAX;
+
+    double eff_period = (double)c->period;
+    if (eff_period < NUADE_PAULA_WORD_FETCH_CLOCKS / 2.0)
+        eff_period = NUADE_PAULA_WORD_FETCH_CLOCKS / 2.0;
+
+    double rem_frames = (double)st.sample->length - st.position;
+    if (rem_frames < 0.0)
+        rem_frames = 0.0;
+
+    // Wake up slightly past the wrap (~250 Paula clocks = ~0.07 ms) so the mixer has settled st.wraps,
+    // well before the next 128-byte wrap (>= 14528 clocks).
+    double clocks = rem_frames * eff_period + 250.0;
+    if (clocks >= (double)UINT32_MAX)
+        return UINT32_MAX;
+    uint32_t res = (uint32_t)clocks;
+    return res < 1 ? 1 : res;
 }
 
 bool vs_tick(VsModule* module) {
     const uint32_t loops = module->loop_count;
+    for (int i = 0; i < VS_CHANNELS; i++)
+        service_wraps(module, i);
     play_tick(module);
     for (int i = 0; i < VS_CHANNELS; i++)
         sync_voice(module, i);
     return module->loop_count != loops;
+}
+
+uint32_t vs_step(VsModule* module, bool* looped) {
+    const uint32_t loops = module->loop_count;
+
+    for (int i = 0; i < VS_CHANNELS; i++)
+        service_wraps(module, i);
+
+    if (module->vblank_rem == 0) {
+        play_tick(module);
+        for (int i = 0; i < VS_CHANNELS; i++)
+            sync_voice(module, i);
+        module->vblank_rem = VS_VBLANK_TICKS;
+    }
+
+    uint32_t step = module->vblank_rem;
+    for (int i = 0; i < VS_CHANNELS; i++) {
+        uint32_t w = next_wrap_clocks(module, i);
+        if (w < step)
+            step = w;
+    }
+    if (step == 0)
+        step = 1;
+    module->vblank_rem -= step;
+
+    if (looped)
+        *looped = (module->loop_count != loops);
+    return step;
 }
 
 // Public API
@@ -1661,7 +1773,7 @@ VsModule* vs_create(const uint8_t* data, size_t size) {
         m->original_size = size;
     }
 
-    if (!load_module(m, data, size)) {
+    if (!load_module(m, data, size) || !build_all_samples(m)) {
         vs_destroy(m);
         return nullptr;
     }
@@ -1685,7 +1797,7 @@ void vs_destroy(VsModule* module) {
         free(module->subsongs);
     }
 
-    free(module->all_sample_indices);
+    free(module->all_samples);
     if (module->original_data)
         free(module->original_data);
     free(module);
@@ -1739,16 +1851,23 @@ int vs_get_instrument_count(const VsModule* module) {
     return module ? module->num_all_samples : 0;
 }
 
+bool vs_sample_pcm(const VsModule* module, int number, const int8_t** data, uint32_t* length, bool* loops) {
+    if (!module || number < 0 || number >= module->num_all_samples)
+        return false;
+    const VsWaveform* wf = vs_sample_waveform(module, number);
+    if (wf->data == nullptr || wf->data_length <= 0)
+        return false;
+    *data = wf->data;
+    *length = (uint32_t)wf->data_length;
+    // the voice repeats a waveform; a sample is scanned through in windows of a waveform
+    *loops = !wf->is_sample;
+    return true;
+}
+
 float vs_get_instrument_param(const VsModule* module, int inst, const char* param) {
-    if (!module || !module->current_song || inst < 0 || inst >= module->num_all_samples || !param)
+    if (!module || inst < 0 || inst >= module->num_all_samples || !param)
         return -1.0f;
-    int data_idx = module->all_sample_indices[inst];
-    if (data_idx < 0 || data_idx >= module->current_song->data_count)
-        return -1.0f;
-    const VsModuleData* md = &module->current_song->data[data_idx];
-    if (md->type != VS_DATA_WAVEFORM)
-        return -1.0f;
-    const VsWaveform* wf = &md->u.waveform;
+    const VsWaveform* wf = vs_sample_waveform(module, inst);
 
     if (strcmp(param, "isSample") == 0)
         return (float)wf->is_sample;
@@ -1763,15 +1882,9 @@ float vs_get_instrument_param(const VsModule* module, int inst, const char* para
 }
 
 void vs_set_instrument_param(VsModule* module, int inst, const char* param, float value) {
-    if (!module || !module->current_song || inst < 0 || inst >= module->num_all_samples || !param)
+    if (!module || inst < 0 || inst >= module->num_all_samples || !param)
         return;
-    int data_idx = module->all_sample_indices[inst];
-    if (data_idx < 0 || data_idx >= module->current_song->data_count)
-        return;
-    VsModuleData* md = &module->current_song->data[data_idx];
-    if (md->type != VS_DATA_WAVEFORM)
-        return;
-    VsWaveform* wf = &md->u.waveform;
+    VsWaveform* wf = vs_sample_waveform(module, inst);
 
     if (strcmp(param, "sampleLength") == 0) {
         wf->sample_length = (uint16_t)value;

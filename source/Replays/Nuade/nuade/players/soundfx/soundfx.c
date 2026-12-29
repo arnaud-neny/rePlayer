@@ -110,7 +110,6 @@ static void ch_play_sample(SfxChannel* ch, int8_t* sample_data, uint32_t length)
 static void ch_set_loop(SfxChannel* ch, uint32_t start_offset, uint32_t length) {
     ch->ch_loop_start = start_offset;
     ch->ch_loop_length = length;
-    ch->ch_sample_length = start_offset + length;
 }
 
 static void ch_set_amiga_volume(SfxChannel* ch, uint16_t vol) {
@@ -428,12 +427,20 @@ static void sync_voice(SfxModule* m, uint32_t index) {
     SfxChannel* c = &m->channels[index];
 
     if (c->voice_action == SfxVoiceAction_Play && c->ch_sample_data != nullptr && c->ch_sample_length != 0) {
-        const NuadeSample sample = { .data = c->ch_sample_data,
-                                     .format = NuadeSampleFormat_S8,
-                                     .length = c->ch_sample_length,
-                                     .loop_start = c->ch_loop_start,
-                                     .loop_length = c->ch_loop_length };
-        nuade_voice_play(m->voices, index, &sample, 0);
+        const NuadeSample head = { .data = c->ch_sample_data,
+                                   .format = NuadeSampleFormat_S8,
+                                   .length = c->ch_sample_length,
+                                   .loop_start = 0,
+                                   .loop_length = 0 };
+        nuade_voice_play(m->voices, index, &head, 0);
+        if (c->ch_loop_length > 0) {
+            const NuadeSample loop = { .data = c->ch_sample_data + c->ch_loop_start,
+                                       .format = NuadeSampleFormat_S8,
+                                       .length = c->ch_loop_length,
+                                       .loop_start = 0,
+                                       .loop_length = c->ch_loop_length };
+            nuade_voice_queue(m->voices, index, &loop);
+        }
     } else if (c->voice_action != SfxVoiceAction_None) {
         nuade_voice_stop(m->voices, index);
     }
@@ -546,16 +553,6 @@ static bool sfx_load(SfxModule* m, const uint8_t* data, size_t size) {
         // Sample loop fix
         if ((loop_start + loop_length) > sample_sizes[i])
             loop_length = loop_start < sample_sizes[i] ? sample_sizes[i] - loop_start : 0;
-
-        if ((length != 0) && (loop_start == length))
-            length += loop_length;
-
-        // Adjust the sample length
-        if (length > 2) {
-            uint32_t min_len = loop_start + loop_length;
-            if (length < min_len)
-                length = min_len;
-        }
 
         // September by Allister Brimble uses a sample with 0 length, but contains some data
         if ((length == 0) && (sample_sizes[i] != 0))
@@ -711,6 +708,7 @@ bool sfx_start(SfxModule* module, int subsong, NuadeVoices* voices) {
 
     module->voices = voices;
     clear_visited(module);
+    mark_position_as_visited(module, 0);
     initialize_sound(module, 0);
     return true;
 }
@@ -752,8 +750,28 @@ int sfx_get_instrument_count(const SfxModule* module) {
     return module ? 31 : 0;
 }
 
+bool sfx_instrument_pcm(const SfxModule* module, int inst, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                        uint32_t* loop_length) {
+    if (!module || inst < 0 || inst >= SFX_INSTRUMENTS)
+        return false;
+    const SfxSample* s = &module->samples[inst];
+    if (s->sample_addr == nullptr || s->length == 0)
+        return false;
+    *data = s->sample_addr;
+    *length = s->length;
+    *loop_start = 0;
+    *loop_length = 0;
+    // a loop of 2 bytes or less is the "no loop" of the format; a real loop ends the sound at its end
+    if (s->loop_length > 2) {
+        *loop_start = s->loop_start;
+        *loop_length = s->loop_length;
+        *length = s->loop_start + s->loop_length;
+    }
+    return true;
+}
+
 int sfx_get_num_patterns(const SfxModule* module) {
-    return module ? (int)(module->max_pattern + 1) : 0;
+    return module ? (int)module->max_pattern : 0;
 }
 
 SfxPosition sfx_position(const SfxModule* module) {
@@ -772,10 +790,21 @@ SfxVoiceState sfx_voice_state(const SfxModule* module, int channel) {
 }
 
 static uint32_t pattern_word(const SfxModule* module, uint32_t position, uint32_t channel, uint32_t row) {
-    return module->patterns[module->orders[position]][row * 4 + channel];
+    if (module == nullptr || module->patterns == nullptr || position >= module->song_length || channel >= SFX_CHANNELS
+        || row >= SFX_PATTERN_ROWS) {
+        return 0;
+    }
+    const uint8_t pat = module->orders[position];
+    if (pat >= module->max_pattern) {
+        return 0;
+    }
+    return module->patterns[pat][row * 4 + channel];
 }
 
 SfxCell sfx_pattern_cell(const SfxModule* module, int position, int channel, int row) {
+    if (position < 0 || channel < 0 || row < 0) {
+        return (SfxCell) { 0 };
+    }
     const uint32_t word = pattern_word(module, (uint32_t)position, (uint32_t)channel, (uint32_t)row);
     const uint16_t high = (uint16_t)(word >> 16);
     SfxCell cell = { .period = (uint16_t)(high & 0xefff),

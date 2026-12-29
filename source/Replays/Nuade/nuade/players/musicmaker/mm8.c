@@ -7,6 +7,7 @@
 // see mm8_mixer.c). The buffers are played in a loop: Paula keeps playing a buffer until the next one is set.
 
 #include "mm8.h"
+#include "nuade_paula.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -104,6 +105,9 @@ static void run_tick(Mm8* e) {
         Mm8Voice* r = &e->voice[v];
         const MmStep step = resolve_resume(r, mm_core_step(core, (uint32_t)v));
         apply_step(r, &step);
+        if (step.has_sample) {
+            r->instrument = core->voice[v].instrument;
+        }
         mm_core_update(core, (uint32_t)v, &step);
         if (core->tempo_requested) {
             core->tempo_requested = false;
@@ -124,6 +128,33 @@ static void run_tick(Mm8* e) {
 
 MmTickResult mm8_tick(Mm8* e, NuadeVoices* voices) {
     MmTickResult result = { 0 };
+    if (e->started) {
+        // Wait until every Paula channel has actually wrapped to its newly-latched buffer before writing the next
+        // period/volume and mixing into the idle buffer, so queue slots and playing buffers are never clobbered.
+        uint32_t wait = 0;
+        for (uint32_t c = 0; c < MM8_CHANNELS; c++) {
+            const Mm8Channel* ch = &e->channel[c];
+            NuadeVoiceState st;
+            nuade_voice_get_state(voices, c, &st);
+            if (st.playing && st.wraps == ch->last_wraps) {
+                double rem = (st.sample != nullptr && (double)st.sample->length > st.position)
+                                 ? ((double)st.sample->length - st.position)
+                                 : 0.0;
+                double eff_period = (double)ch->paula.period;
+                if (eff_period < NUADE_PAULA_WORD_FETCH_CLOCKS / 2.0)
+                    eff_period = NUADE_PAULA_WORD_FETCH_CLOCKS / 2.0;
+                uint32_t need = (uint32_t)(rem * eff_period + 100.0);
+                if (need < 100)
+                    need = 100;
+                if (need > wait)
+                    wait = need;
+            }
+        }
+        if (wait > 0) {
+            e->now += wait;
+            return (MmTickResult) { .length = wait, .looped = false };
+        }
+    }
     // The audio interrupt: a pending tempo takes effect, then the song end is checked
     if (e->tempo_pending) {
         e->tempo_pending = false;
@@ -137,18 +168,25 @@ MmTickResult mm8_tick(Mm8* e, NuadeVoices* voices) {
     uint64_t next = e->now;
     for (uint32_t c = 0; c < MM8_CHANNELS; c++) {
         Mm8Channel* ch = &e->channel[c];
+        NuadeVoiceState st;
+        nuade_voice_get_state(voices, c, &st);
+        ch->last_wraps = st.wraps;
         ch->paula.period = ch->period;
         ch->paula.volume = (uint8_t)ch->volume;
-        ch->restart += (uint64_t)ch->paula.len_words * 2 * ch->period;
-        if (ch->restart > next) {
-            next = ch->restart;
+        const uint64_t word_clocks = (uint64_t)ch->period * 2 < NUADE_PAULA_WORD_FETCH_CLOCKS
+                                         ? NUADE_PAULA_WORD_FETCH_CLOCKS
+                                         : (uint64_t)ch->period * 2;
+        const uint64_t end = e->now + (uint64_t)ch->paula.len_words * word_clocks;
+        if (end > next) {
+            next = end;
         }
         ch->paula.lc = ch->buffer[0];
     }
+    e->started = true;
     run_tick(e);
     for (uint32_t c = 0; c < MM8_CHANNELS; c++) {
         Mm8Channel* ch = &e->channel[c];
-        mm8_mix_channel(e, c);
+        mm8_mix_channel(e, c, voices);
         ch->paula.len_words = ch->len_words;
         int8_t* mixed = ch->buffer[0];
         ch->buffer[0] = ch->buffer[1];

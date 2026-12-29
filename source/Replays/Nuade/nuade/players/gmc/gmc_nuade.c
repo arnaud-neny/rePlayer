@@ -11,6 +11,7 @@
 #define GMC_NUADE_VOICES 4
 #define GMC_TICK_HZ 50
 #define GMC_ROWS 64
+#define GMC_SAMPLES 15
 
 // The format has no mark: a file that passes the layout checks is only "unsure".
 static NuadeProbe gmc_nuade_probe(const uint8_t* data, size_t size, const char* filename) {
@@ -77,7 +78,8 @@ static uint32_t gmc_nuade_voice_info(void* user_data, NuadeVoiceInfo* out, uint3
 }
 
 static NuadeTrackerInfoResult gmc_nuade_tracker_info(void* user_data, const NuadePosition* at) {
-    if ((int)at->order >= gmc_position_count((const GmcModule*)user_data)) {
+    const int count = gmc_position_count((const GmcModule*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -106,11 +108,35 @@ static NuadePatternCell gmc_nuade_cell(const void* ctx, uint32_t order, uint32_t
 
 static uint32_t gmc_nuade_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                         int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
-    if ((int)at->order >= gmc_position_count((const GmcModule*)user_data)) {
+    const int count = gmc_position_count((const GmcModule*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return 0;
     }
     return nuade_tracker_fill(at, GMC_NUADE_VOICES, GMC_ROWS, channel, row_lo, row_hi, out, cap, gmc_nuade_cell,
                               user_data);
+}
+
+static uint32_t gmc_nuade_sample_count(void* user_data) {
+    (void)user_data;
+    return GMC_SAMPLES;
+}
+
+static bool gmc_nuade_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const GmcModule* module = (const GmcModule*)user_data;
+    if (n >= GMC_SAMPLES) {
+        return false;
+    }
+    const GmcSample* sample = &module->samples[n];
+    if (sample->data == nullptr || sample->length == 0) {
+        return false;
+    }
+    *out = (NuadeExportSample) { .index = n,
+                                 .data = sample->data,
+                                 .frames = sample->length,
+                                 .bits = 8,
+                                 .loop_start = sample->loop_start,
+                                 .loop_frames = sample->loop_length };
+    return true;
 }
 
 const NuadePlayer nuade_player_gmc = {
@@ -129,6 +155,8 @@ const NuadePlayer nuade_player_gmc = {
     .voice_info = gmc_nuade_voice_info,
     .tracker_info = gmc_nuade_tracker_info,
     .tracker_cells = gmc_nuade_tracker_cells,
+    .sample_count = gmc_nuade_sample_count,
+    .sample_get = gmc_nuade_sample_get,
 };
 
 GmcModule* gmc_from_nuade(NuadeSong* song) {

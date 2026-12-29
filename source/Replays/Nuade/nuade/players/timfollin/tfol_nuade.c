@@ -52,6 +52,14 @@ static void tfol_nuade_metadata(void* user_data, const NuadeMetadataSink* sink) 
     sink->set_tag(sink->ctx, NUADE_META_FORMAT, "Tim Follin");
 }
 
+#define TFOL_GRID_TICKS 6 // voices run independently: display grid only
+
+static uint32_t tfol_nuade_grid_ticks(void* user_data, uint32_t subsong) {
+    (void)user_data;
+    (void)subsong;
+    return TFOL_GRID_TICKS;
+}
+
 static uint32_t tfol_nuade_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_t cap) {
     const TfolPlayer* player = (const TfolPlayer*)user_data;
     const uint32_t n = cap < TFOL_VOICES ? cap : TFOL_VOICES;
@@ -60,6 +68,23 @@ static uint32_t tfol_nuade_voice_info(void* user_data, NuadeVoiceInfo* out, uint
         out[i] = (NuadeVoiceInfo) { .note = nuade_period_to_note(v.period), .instrument = v.instrument };
     }
     return n;
+}
+
+static uint32_t tfol_nuade_sample_count(void* user_data) {
+    return tfol_instrument_count((const TfolPlayer*)user_data);
+}
+
+// Paula plays the sample in a loop: the repeat registers stay at the sample unless a second sample replaces them.
+static bool tfol_nuade_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const int8_t* data;
+    uint32_t length;
+    if (!tfol_instrument_pcm((const TfolPlayer*)user_data, n, &data, &length)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = data, .frames = length, .bits = 8, .loop_start = 0, .loop_frames = length
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_timfollin = {
@@ -75,6 +100,9 @@ const NuadePlayer nuade_player_timfollin = {
     .tick = tfol_nuade_tick,
     .metadata = tfol_nuade_metadata,
     .voice_info = tfol_nuade_voice_info,
+    .grid_ticks = tfol_nuade_grid_ticks,
+    .sample_count = tfol_nuade_sample_count,
+    .sample_get = tfol_nuade_sample_get,
 };
 
 TfolPlayer* tfol_from_nuade(NuadeSong* song) {

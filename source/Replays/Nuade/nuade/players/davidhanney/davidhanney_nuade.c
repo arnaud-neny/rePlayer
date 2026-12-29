@@ -71,7 +71,8 @@ static uint32_t davidhanney_voice_info(void* user_data, NuadeVoiceInfo* out, uin
 
 static NuadeTrackerInfoResult davidhanney_tracker_info(void* user_data, const NuadePosition* at) {
     const DhPlayer* player = (const DhPlayer*)user_data;
-    if ((int)at->order >= dh_order_count(player)) {
+    const int count = dh_order_count(player);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -114,11 +115,31 @@ static NuadePatternCell davidhanney_cell(const void* ctx, uint32_t order, uint32
 static uint32_t davidhanney_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                           int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
     const DhPlayer* player = (const DhPlayer*)user_data;
-    if ((int)at->order >= dh_order_count(player)) {
+    const int count = dh_order_count(player);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return 0;
     }
     const uint32_t rows = (uint32_t)dh_pattern_rows(player, (int)at->order);
     return nuade_tracker_fill(at, DH_VOICES, rows, channel, row_lo, row_hi, out, cap, davidhanney_cell, user_data);
+}
+
+static uint32_t davidhanney_sample_count(void* user_data) {
+    (void)user_data;
+    return DH_INSTRUMENTS;
+}
+
+static bool davidhanney_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    (void)user_data;
+    const int8_t* data;
+    uint32_t length;
+    bool loops;
+    if (!dh_instrument_pcm((int)n, &data, &length, &loops)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = data, .frames = length, .bits = 8, .loop_frames = loops ? length : 0
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_davidhanney = {
@@ -137,6 +158,8 @@ const NuadePlayer nuade_player_davidhanney = {
     .voice_info = davidhanney_voice_info,
     .tracker_info = davidhanney_tracker_info,
     .tracker_cells = davidhanney_tracker_cells,
+    .sample_count = davidhanney_sample_count,
+    .sample_get = davidhanney_sample_get,
 };
 
 DhPlayer* dh_from_nuade(NuadeSong* song) {

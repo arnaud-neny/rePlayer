@@ -87,7 +87,8 @@ static uint32_t synthesis_voice_info(void* user_data, NuadeVoiceInfo* out, uint3
 
 static NuadeTrackerInfoResult synthesis_tracker_info(void* user_data, const NuadePosition* at) {
     const SynModule* module = (const SynModule*)user_data;
-    if ((int)at->order >= syn_get_num_positions(module)) {
+    const int count = syn_get_num_positions(module);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -116,8 +117,12 @@ static NuadePatternCell synthesis_cell(const void* ctx, uint32_t order, uint32_t
     uint16_t start_row = 0;
     int8_t sound_transpose, note_transpose;
     syn_get_position(module, (int)order, (int)channel, &start_row, &sound_transpose, &note_transpose);
+    const uint64_t idx = (uint64_t)start_row + (uint64_t)row;
+    if (idx > INT32_MAX) {
+        return cell;
+    }
     SynCell c = { 0 };
-    syn_get_cell(module, start_row + (int)row, &c.note, &c.instrument, &c.arpeggio, &c.effect, &c.effect_arg);
+    syn_get_cell(module, (int)idx, &c.note, &c.instrument, &c.arpeggio, &c.effect, &c.effect_arg);
     if (c.note == SYNTHESIS_NOTE_STOP) {
         cell.value[0] = NUADE_NOTE_CUT;
     } else if (c.note != 0) {
@@ -139,12 +144,30 @@ static NuadePatternCell synthesis_cell(const void* ctx, uint32_t order, uint32_t
 static uint32_t synthesis_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                         int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
     const SynModule* module = (const SynModule*)user_data;
-    if ((int)at->order >= syn_get_num_positions(module)) {
+    const int count = syn_get_num_positions(module);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return 0;
     }
     const uint32_t rows = at->rows != 0 ? at->rows : (uint32_t)syn_default_rows(module);
     return nuade_tracker_fill(at, SYNTHESIS_NUADE_VOICES, rows, channel, row_lo, row_hi, out, cap, synthesis_cell,
                               user_data);
+}
+
+static uint32_t synthesis_sample_count(void* user_data) {
+    return (uint32_t)syn_get_instrument_count((const SynModule*)user_data);
+}
+
+static bool synthesis_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const SynModule* player = (const SynModule*)user_data;
+    const int8_t* data;
+    uint32_t frames, loop_start, loop_frames;
+    if (!syn_instrument_pcm(player, (int)n, &data, &frames, &loop_start, &loop_frames)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = data, .frames = frames, .bits = 8, .loop_start = loop_start, .loop_frames = loop_frames
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_synthesis = {
@@ -163,6 +186,8 @@ const NuadePlayer nuade_player_synthesis = {
     .voice_info = synthesis_voice_info,
     .tracker_info = synthesis_tracker_info,
     .tracker_cells = synthesis_tracker_cells,
+    .sample_count = synthesis_sample_count,
+    .sample_get = synthesis_sample_get,
 };
 
 SynModule* syn_from_nuade(NuadeSong* song) {

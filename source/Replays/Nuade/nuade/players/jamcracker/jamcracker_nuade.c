@@ -46,10 +46,7 @@ static void jamcracker_metadata(void* user_data, const NuadeMetadataSink* sink) 
     const JcPlayer* player = (const JcPlayer*)user_data;
     sink->set_tag(sink->ctx, NUADE_META_FORMAT, "JamCracker");
     for (int i = 0; i < jc_instrument_count(player); i++) {
-        const char* name = jc_instrument_name(player, i);
-        if (name[0] != '\0') {
-            sink->add_instrument(sink->ctx, (uint32_t)i, name);
-        }
+        sink->add_instrument(sink->ctx, (uint32_t)i, jc_instrument_name(player, i));
     }
 }
 
@@ -85,7 +82,8 @@ static uint32_t jamcracker_voice_info(void* user_data, NuadeVoiceInfo* out, uint
 
 static NuadeTrackerInfoResult jamcracker_tracker_info(void* user_data, const NuadePosition* at) {
     const JcPlayer* player = (const JcPlayer*)user_data;
-    if ((int)at->order >= jc_order_count(player)) {
+    const int count = jc_order_count(player);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -121,11 +119,34 @@ static NuadePatternCell jamcracker_cell(const void* ctx, uint32_t order, uint32_
 static uint32_t jamcracker_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                          int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
     const JcPlayer* player = (const JcPlayer*)user_data;
-    if ((int)at->order >= jc_order_count(player)) {
+    const int count = jc_order_count(player);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return 0;
     }
     return nuade_tracker_fill(at, JC_VOICES, (uint32_t)jc_pattern_rows(player, (int)at->order), channel, row_lo, row_hi,
                               out, cap, jamcracker_cell, user_data);
+}
+
+static uint32_t jamcracker_sample_count(void* user_data) {
+    return (uint32_t)jc_instrument_count((const JcPlayer*)user_data);
+}
+
+static bool jamcracker_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const JcPlayer* player = (const JcPlayer*)user_data;
+    const int8_t* data;
+    uint32_t length;
+    bool loops;
+    if (!jc_instrument_pcm(player, (int)n, &data, &length, &loops)) {
+        return false;
+    }
+    const char* name = jc_instrument_name(player, (int)n);
+    *out = (NuadeExportSample) { .index = n,
+                                 .name = name[0] != 0 ? name : nullptr,
+                                 .data = data,
+                                 .frames = length,
+                                 .bits = 8,
+                                 .loop_frames = loops ? length : 0 };
+    return true;
 }
 
 const NuadePlayer nuade_player_jamcracker = {
@@ -144,6 +165,8 @@ const NuadePlayer nuade_player_jamcracker = {
     .voice_info = jamcracker_voice_info,
     .tracker_info = jamcracker_tracker_info,
     .tracker_cells = jamcracker_tracker_cells,
+    .sample_count = jamcracker_sample_count,
+    .sample_get = jamcracker_sample_get,
 };
 
 JcPlayer* jc_from_nuade(NuadeSong* song) {

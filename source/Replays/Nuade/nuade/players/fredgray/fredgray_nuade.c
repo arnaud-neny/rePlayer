@@ -53,12 +53,18 @@ static void fredgray_metadata(void* user_data, const NuadeMetadataSink* sink) {
     sink->set_tag(sink->ctx, NUADE_META_TOOL, fg_version_name(player));
 }
 
+// The wave a voice loops is its sound: its offset in the module image names it.
+static int32_t voice_wave(const FgPlayer* player, int voice) {
+    const int8_t* lc = player->voices[voice].paula.lc;
+    return lc != nullptr ? (int32_t)(lc - (const int8_t*)player->work.image) : -1;
+}
+
 static uint32_t fredgray_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_t cap) {
     const FgPlayer* player = (const FgPlayer*)user_data;
     const uint32_t count = cap < FG_VOICES ? cap : FG_VOICES;
     for (uint32_t i = 0; i < count; i++) {
         const FgVoiceState state = fg_voice_state(player, (int)i);
-        out[i] = (NuadeVoiceInfo) { .note = state.note, .instrument = -1 };
+        out[i] = (NuadeVoiceInfo) { .note = state.note, .instrument = voice_wave(player, (int)i) };
     }
     return count;
 }
@@ -67,6 +73,23 @@ static uint32_t fredgray_grid_ticks(void* user_data, uint32_t subsong) {
     (void)user_data;
     (void)subsong;
     return FG_GRID_TICKS;
+}
+
+static uint32_t fredgray_sample_count(void* user_data) {
+    return fg_sound_count((const FgPlayer*)user_data);
+}
+
+static bool fredgray_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    uint32_t number, bytes;
+    const int8_t* data;
+    bool loops;
+    if (!fg_sound_pcm((const FgPlayer*)user_data, n, &number, &data, &bytes, &loops)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = number, .data = data, .frames = bytes, .bits = 8, .loop_frames = loops ? bytes : 0
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_fredgray = {
@@ -83,6 +106,8 @@ const NuadePlayer nuade_player_fredgray = {
     .metadata = fredgray_metadata,
     .voice_info = fredgray_voice_info,
     .grid_ticks = fredgray_grid_ticks,
+    .sample_count = fredgray_sample_count,
+    .sample_get = fredgray_sample_get,
 };
 
 FgPlayer* fg_from_nuade(NuadeSong* song) {

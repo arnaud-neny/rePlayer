@@ -1,14 +1,11 @@
 // some "minor" changes to make it compatible
-// include\nuade\players\davidwhittaker.h
-// include\nuade\players\medley.h
 // include\nuade\nuade.h
 // players\activisionpro\activisionpro.c
-// players\deltamusic1\deltamusic1.c
-// players\davidwhittaker\davidwhittaker.c
+// players\activisionpro\activisionpro_nuade.c
 // players\deltamusic1\deltamusic1_nuade.c
-// players\fred_np\fred_replayer.c
 // players\majortom\majortom_nuade.c
 // players\scottjohnston\scottjohnston_nuade.c
+// players\sidmon2\sidmon1_nuade.c
 // players\sidmon2\sidmon2_nuade.c
 // src\nuade_mixer.c
 // src\nuade_mixer.h
@@ -32,7 +29,7 @@ extern "C" {
 
 namespace rePlayer
 {
-#   define NuadeVersion "0.1.0"
+#   define NuadeVersion "0.1.x"
 
     ReplayPlugin g_replayPlugin = {
         .replayId = eReplay::Nuade,
@@ -53,6 +50,8 @@ namespace rePlayer
 
         window.RegisterSerializedData(ms_stereoSeparation, "ReplayNuadeStereoSeparation");
         window.RegisterSerializedData(ms_surround, "ReplayNuadeSurround");
+        window.RegisterSerializedData(ms_panning, "ReplayNuadePanning");
+        window.RegisterSerializedData(ms_highQuality, "ReplayNuadeHQ");
         window.RegisterSerializedData(ms_patterns, "ReplayNuadePatterns");
 
         std::string extensions;
@@ -236,7 +235,8 @@ namespace rePlayer
         }
 
         const NuadePlayer* nuadePlayer = nullptr;
-        if (auto* settings = metadata.Find<Settings>(); settings && settings->overridePlayer)
+        auto* settings = metadata.Find<Settings>();
+        if (settings && settings->overridePlayer)
         {
             for (uint32_t i = 1; i < ms_players.NumItems(); i++)
             {
@@ -247,13 +247,15 @@ namespace rePlayer
                 }
             }
         }
+        bool isHQ = (settings && settings->overrideHighQuality) ? settings->highQuality : ms_highQuality;
 
         NuadeOpenParams nuadeParams = {
             .path = filename.c_str(),
             .data = data.Items(),
             .size  = data.NumItems(),
             .io = &loader->io,
-            .player = nuadePlayer
+            .player = nuadePlayer,
+            .hq_mode = isHQ
         };
         assert(pCast<void>(loader) == pCast<void>(&loader->io));
 
@@ -292,7 +294,7 @@ namespace rePlayer
             }
             else
                 extension = "smus";
-            auto* replay = new ReplayNuade(res.song, nuade_open_ex(&nuadeParams).song, extension.c_str(), loader);
+            auto* replay = new ReplayNuade(res.song, nuade_open_ex(&nuadeParams).song, extension.c_str(), loader, isHQ);
             replay->BuildDurations(metadata);
             return replay;
         }
@@ -308,6 +310,8 @@ namespace rePlayer
         changed |= ImGui::Combo("Output", &ms_surround, surround, NumItemsOf(surround));
         const char* const panning[] = { "Default", "Amiga" };
         changed |= ImGui::Combo("Panning", &ms_panning, panning, NumItemsOf(panning));
+        const char* const hq[] = { "Disable", "Enable" };
+        changed |= ImGui::Combo("HQ generators", &ms_highQuality, hq, NumItemsOf(hq));
         const char* const patterns[] = { "Disable", "Enable" };
         changed |= ImGui::Combo("Show Patterns", &ms_patterns, patterns, NumItemsOf(patterns));
         return changed;
@@ -334,6 +338,8 @@ namespace rePlayer
             ms_surround, "Output: Stereo", "Output: Surround");
         ComboOverride("Panning", GETSET(entry, overridePanning), GETSET(entry, panning),
             ms_panning, "Panning: Default", "Panning: Amiga");
+        ComboOverride("HQ", GETSET(entry, overrideHighQuality), GETSET(entry, highQuality),
+            ms_panning, "8bit Generators", "HQ Generators");
 
         bool isPlayerOverridden = entry->overridePlayer;
         int32_t playerIndex = 0;
@@ -392,6 +398,7 @@ namespace rePlayer
     int32_t ReplayNuade::ms_stereoSeparation = 100;
     int32_t ReplayNuade::ms_surround = 1;
     int32_t ReplayNuade::ms_panning = 1;
+    int32_t ReplayNuade::ms_highQuality = 1;
     int32_t ReplayNuade::ms_patterns = 1;
     Array<std::pair<uint32_t, uint32_t>> ReplayNuade::ms_players;
     std::string ReplayNuade::ms_uadePath;
@@ -402,14 +409,16 @@ namespace rePlayer
         nuade_close(m_songs[1]);
         delete[] m_panning;
         delete m_loader;
+        delete[] m_loops;
     }
 
-    ReplayNuade::ReplayNuade(NuadeSong* song1, NuadeSong* song2, const char* extension, Loader* loader)
+    ReplayNuade::ReplayNuade(NuadeSong* song1, NuadeSong* song2, const char* extension, Loader* loader, bool isHQ)
         : Replay(extension, eReplay::Nuade)
         , m_surround(kSampleRate)
         , m_songs{ song1, song2 }
         , m_panning(new float[nuade_info(m_songs[0])->voice_count])
         , m_loader(loader)
+        , m_isHQ(isHQ)
     {
         nuade_pan(m_songs[0], m_panning, nullptr);
     }
@@ -483,7 +492,8 @@ namespace rePlayer
                     .data = data.Items(),
                     .size = data.NumItems(),
                     .io = &m_loader->io,
-                    .player = nullptr
+                    .player = nullptr,
+                    .hq_mode = m_isHQ
                 };
 
                 m_songs[0] = nuade_open_ex(&nuadeParams).song;
@@ -518,6 +528,9 @@ namespace rePlayer
         else
             nuade_pan(m_songs[0], nullptr, m_panning);
 
+        m_isHQ = (settings && settings->overrideHighQuality) ? settings->highQuality : ms_highQuality;
+        nuade_set_hq_mode(m_songs[0], m_isHQ);
+
         if (settings && settings->NumSubsongs())
         {
             auto loops = settings->GetLoops();
@@ -550,6 +563,55 @@ namespace rePlayer
             property->numColumns = 1;
             for (uint32_t i = 0; i < e; ++i)
                 property->Add(nuade_instrument_name(m_songs[0], i, nullptr), Property::kIsEditable);
+        }
+        else
+            property->data.Add(0);
+        // push property samples
+        property = m_properties.Push();
+        property->label = "Samples";
+        if (auto e = nuade_sample_count(m_songs[0]))
+        {
+            property->numColumns = 7;
+
+            property->Add("Name", Property::kIsNotEditable
+                , "Data", Property::kIsNotEditable
+                , "Frames", Property::kIsNotEditable
+                , "Bits", Property::kIsNotEditable
+                , "Rate", Property::kIsNotEditable
+                , "Loop Start", Property::kIsNotEditable
+                , "Loop Length", Property::kIsNotEditable);
+
+            for (uint32_t i = 0; i < e; ++i)
+            {
+                NuadeExportSample sample = {};
+                bool hasPCM = nuade_sample_get(m_songs[0], i, &sample);
+                property->Add(sample.name, Property::kIsEditable);
+                property->Add(hasPCM ? "PCM" : "Synth", Property::kIsNotEditable);
+                char buf[64];
+                if (sample.frames)
+                    sprintf(buf, "%u", sample.frames);
+                else
+                    buf[0] = 0;
+                property->Add(buf, Property::kIsNotEditable);
+                if (sample.bits)
+                    sprintf(buf, "%u", sample.bits);
+                else
+                    buf[0] = 0;
+                property->Add(buf, Property::kIsNotEditable);
+                if (sample.rate)
+                    sprintf(buf, "%uHz", sample.rate);
+                else
+                    buf[0] = 0;
+                property->Add(buf, Property::kIsNotEditable);
+                if (sample.loop_frames)
+                    sprintf(buf, "%u", sample.loop_start);
+                else
+                    buf[0] = 0;
+                property->Add(buf, Property::kIsNotEditable);
+                if (sample.loop_frames)
+                    sprintf(buf, "%u", sample.loop_frames);
+                property->Add(buf, Property::kIsNotEditable);
+            }
         }
         else
             property->data.Add(0);
@@ -618,7 +680,12 @@ namespace rePlayer
     std::string ReplayNuade::GetInfo() const
     {
         std::string info;
-        info = "4 channels";
+        char buf[64];
+        sprintf(buf, "%u", nuade_info(m_songs[0])->display_voices);
+        info = buf;
+        info += " channel";
+        if (nuade_info(m_songs[0])->display_voices > 1)
+            info += "s";
         if (m_surround.IsEnabled())
             info += " + surround";
         info += "\n";

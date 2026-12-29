@@ -10,6 +10,7 @@ extern const NuadePlayer nuade_player_andersoland;
 extern const NuadePlayer nuade_player_andrewparton;
 extern const NuadePlayer nuade_player_aprosys;
 extern const NuadePlayer nuade_player_artandmagic;
+extern const NuadePlayer nuade_player_artofnoise;
 extern const NuadePlayer nuade_player_ashleyhogg;
 extern const NuadePlayer nuade_player_audiosculpture;
 extern const NuadePlayer nuade_player_beathoven;
@@ -39,6 +40,7 @@ extern const NuadePlayer nuade_player_forgottenworlds;
 extern const NuadePlayer nuade_player_fred_np;
 extern const NuadePlayer nuade_player_fredgray;
 extern const NuadePlayer nuade_player_futurecomposer;
+extern const NuadePlayer nuade_player_futureplayer;
 extern const NuadePlayer nuade_player_gluemon;
 extern const NuadePlayer nuade_player_gmc;
 extern const NuadePlayer nuade_player_hippel;
@@ -70,6 +72,7 @@ extern const NuadePlayer nuade_player_mikedavies;
 extern const NuadePlayer nuade_player_mmdc;
 extern const NuadePlayer nuade_player_musicalenlightenment;
 extern const NuadePlayer nuade_player_musicassembler;
+extern const NuadePlayer nuade_player_musicline;
 extern const NuadePlayer nuade_player_musicmaker;
 extern const NuadePlayer nuade_player_ntsp;
 extern const NuadePlayer nuade_player_oktalyzer;
@@ -86,6 +89,7 @@ extern const NuadePlayer nuade_player_pumatracker;
 extern const NuadePlayer nuade_player_quadracomposer;
 extern const NuadePlayer nuade_player_quartet;
 extern const NuadePlayer nuade_player_richardjoseph;
+extern const NuadePlayer nuade_player_richardjosephrj;
 extern const NuadePlayer nuade_player_riffraff;
 extern const NuadePlayer nuade_player_robhubbard;
 extern const NuadePlayer nuade_player_robhubbardst;
@@ -94,6 +98,7 @@ extern const NuadePlayer nuade_player_scottjohnston;
 extern const NuadePlayer nuade_player_scumm;
 extern const NuadePlayer nuade_player_seanconnolly;
 extern const NuadePlayer nuade_player_seanconran;
+extern const NuadePlayer nuade_player_sidmon1;
 extern const NuadePlayer nuade_player_sidmon2;
 extern const NuadePlayer nuade_player_silmarils;
 extern const NuadePlayer nuade_player_sonicarranger;
@@ -109,6 +114,7 @@ extern const NuadePlayer nuade_player_speedya1system;
 extern const NuadePlayer nuade_player_speedysystem;
 extern const NuadePlayer nuade_player_spl;
 extern const NuadePlayer nuade_player_stevebarrett;
+extern const NuadePlayer nuade_player_steveturner;
 extern const NuadePlayer nuade_player_suntronic;
 extern const NuadePlayer nuade_player_synthdream;
 extern const NuadePlayer nuade_player_synthesis;
@@ -133,6 +139,7 @@ const NuadePlayer* const nuade_registry_players[] = {
     &nuade_player_andrewparton,
     &nuade_player_aprosys,
     &nuade_player_artandmagic,
+    &nuade_player_artofnoise,
     &nuade_player_ashleyhogg,
     &nuade_player_audiosculpture,
     &nuade_player_beathoven,
@@ -162,6 +169,7 @@ const NuadePlayer* const nuade_registry_players[] = {
     &nuade_player_fred_np,
     &nuade_player_fredgray,
     &nuade_player_futurecomposer,
+    &nuade_player_futureplayer,
     &nuade_player_gluemon,
     &nuade_player_gmc,
     &nuade_player_hippel,
@@ -193,6 +201,7 @@ const NuadePlayer* const nuade_registry_players[] = {
     &nuade_player_mmdc,
     &nuade_player_musicalenlightenment,
     &nuade_player_musicassembler,
+    &nuade_player_musicline,
     &nuade_player_musicmaker,
     &nuade_player_ntsp,
     &nuade_player_oktalyzer,
@@ -209,6 +218,7 @@ const NuadePlayer* const nuade_registry_players[] = {
     &nuade_player_quadracomposer,
     &nuade_player_quartet,
     &nuade_player_richardjoseph,
+    &nuade_player_richardjosephrj,
     &nuade_player_riffraff,
     &nuade_player_robhubbard,
     &nuade_player_robhubbardst,
@@ -217,6 +227,7 @@ const NuadePlayer* const nuade_registry_players[] = {
     &nuade_player_scumm,
     &nuade_player_seanconnolly,
     &nuade_player_seanconran,
+    &nuade_player_sidmon1,
     &nuade_player_sidmon2,
     &nuade_player_silmarils,
     &nuade_player_sonicarranger,
@@ -232,6 +243,7 @@ const NuadePlayer* const nuade_registry_players[] = {
     &nuade_player_speedysystem,
     &nuade_player_spl,
     &nuade_player_stevebarrett,
+    &nuade_player_steveturner,
     &nuade_player_suntronic,
     &nuade_player_synthdream,
     &nuade_player_synthesis,

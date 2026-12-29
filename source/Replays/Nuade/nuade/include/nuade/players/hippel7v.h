@@ -187,8 +187,15 @@ bool h7v_start(H7vPlayer* player, int subsong, uint32_t sample_rate, NuadeVoices
 
 H7vTickResult h7v_tick(H7vPlayer* player, NuadeVoices* voices);
 
-// Ticks per sequencer step of the running subsong.
+// The records of the sample table, and the PCM of one (`n` is the sample number the frequency sequences use). False for
+// a record that has no PCM inside the module (empty, or a sample pack, which is not told apart from a plain sample).
+uint32_t h7v_sample_count(const H7vPlayer* player);
+bool h7v_sample_pcm(const H7vPlayer* player, uint32_t n, const int8_t** data, uint32_t* frames, uint32_t* loop_start,
+                    uint32_t* loop_frames);
+
+// Ticks per sequencer step of the running subsong, or of a specific subsong (0-based; 0 when out of range).
 int h7v_speed(const H7vPlayer* player);
+int h7v_subsong_speed(const H7vPlayer* player, int subsong);
 
 H7vTrackState h7v_track_state(const H7vPlayer* player, int track);
 

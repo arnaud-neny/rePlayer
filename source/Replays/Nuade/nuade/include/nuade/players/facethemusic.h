@@ -261,7 +261,6 @@ typedef struct FtmGlobalInfo {
 
 // Paula registers of one channel, written during a tick and handed to the voices at its end.
 typedef struct FtmChannel {
-    bool muted;
     bool play_pending; // a new sample starts at the end of this tick
     int8_t* sample_data;
     uint32_t sample_data_size;
@@ -320,7 +319,6 @@ int ftm_subsong_count(const FtmModule* module);
 bool ftm_start(FtmModule* module, int subsong, NuadeVoices* voices);
 
 int ftm_channel_count(const FtmModule* module);
-void ftm_set_channel_mask(FtmModule* module, uint32_t mask);
 
 // Runs one player tick and sets the voices. True when the song passed its loop point.
 bool ftm_tick(FtmModule* module);
@@ -341,6 +339,10 @@ FtmVoiceState ftm_voice_state(const FtmModule* module, int voice);
 // Edit API
 int ftm_get_instrument_count(const FtmModule* module);
 const char* ftm_get_instrument_name(const FtmModule* module, int inst);
+// The PCM of sample `inst` (0-based) as the player hands it to Paula: signed 8 bit, sizes in bytes. False for a sample
+// that has no data in the file.
+bool ftm_sample_pcm(const FtmModule* module, int inst, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                    uint32_t* loop_length);
 int ftm_get_num_measures(const FtmModule* module);
 int ftm_get_rows_per_measure(const FtmModule* module);
 

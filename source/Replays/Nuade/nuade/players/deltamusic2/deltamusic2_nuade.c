@@ -80,7 +80,8 @@ static uint32_t deltamusic2_voice_info(void* user_data, NuadeVoiceInfo* out, uin
 }
 
 static NuadeTrackerInfoResult deltamusic2_tracker_info(void* user_data, const NuadePosition* at) {
-    if ((int)at->order >= dm2_order_count((const Dm2Module*)user_data)) {
+    const int count = dm2_order_count((const Dm2Module*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -107,8 +108,30 @@ static NuadePatternCell deltamusic2_cell(const void* ctx, uint32_t order, uint32
 
 static uint32_t deltamusic2_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                           int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
+    const int count = dm2_order_count((const Dm2Module*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
+        return 0;
+    }
     return nuade_tracker_fill(at, DELTAMUSIC2_VOICES, DM2_BLOCK_ROWS, channel, row_lo, row_hi, out, cap,
                               deltamusic2_cell, user_data);
+}
+
+// Entry n is instrument n + 1: the numbers of the module start at 1.
+static uint32_t deltamusic2_sample_count(void* user_data) {
+    (void)user_data;
+    return DM2_INSTRUMENTS;
+}
+
+static bool deltamusic2_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const uint8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!dm2_instrument_pcm((const Dm2Module*)user_data, (int)n + 1, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n + 1, .data = data, .frames = length, .bits = 8, .loop_start = loop_start, .loop_frames = loop_length
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_deltamusic2 = {
@@ -128,6 +151,8 @@ const NuadePlayer nuade_player_deltamusic2 = {
     .tracker_info = deltamusic2_tracker_info,
     .tracker_cells = deltamusic2_tracker_cells,
     .dump_state = deltamusic2_dump_state,
+    .sample_count = deltamusic2_sample_count,
+    .sample_get = deltamusic2_sample_get,
 };
 
 Dm2Module* dm2_from_nuade(NuadeSong* song) {

@@ -678,6 +678,7 @@ static void initialize_sound(SaModule* m, int sub_song) {
         memset(&m->channels[i], 0, sizeof(SaChannel));
     }
 
+    m->random_state = 12345;
     m->loop_count = 0;
     memset(m->visited, 0, sizeof(m->visited));
 }
@@ -728,7 +729,7 @@ static void update_effects(SaModule* m);
 static void update_voice_effect(SaModule* m, SaVoiceInfo* voice, SaChannel* channel);
 static SaPeriodInfo do_arpeggio(SaModule* m, SaVoiceInfo* voice, SaInstrument* instr);
 static void do_portamento(SaPeriodInfo* pi, SaVoiceInfo* voice);
-static void do_vibrato(SaPeriodInfo* pi, SaVoiceInfo* voice, SaInstrument* instr);
+static void do_vibrato(SaPeriodInfo* pi, SaVoiceInfo* voice);
 static void do_amf(SaModule* m, SaPeriodInfo* pi, SaVoiceInfo* voice, SaInstrument* instr);
 static void do_slide(SaModule* m, SaPeriodInfo* pi, SaVoiceInfo* voice);
 static void do_adsr(SaModule* m, SaVoiceInfo* voice, SaChannel* channel, SaInstrument* instr);
@@ -1001,7 +1002,7 @@ static void play_sample_instrument(SaModule* m, SaVoiceInfo* voice, SaChannel* c
         uint32_t loop_length = 0;
 
         if (instr->repeat_length == 0)
-            loop_length = instr->waveform_length;
+            loop_length = instr->waveform_length * 2U;
         else if (instr->repeat_length != 1) {
             play_length += instr->repeat_length;
 
@@ -1014,8 +1015,12 @@ static void play_sample_instrument(SaModule* m, SaVoiceInfo* voice, SaChannel* c
         if (play_length > data_len)
             play_length = data_len;
 
-        if ((loop_start + loop_length) > play_length)
+        if (loop_start >= play_length) {
+            loop_start = 0;
+            loop_length = 0;
+        } else if (loop_length > play_length - loop_start) {
             loop_length = play_length - loop_start;
+        }
 
         if (play_length > 0) {
             channel_play_sample(channel, data, play_length);
@@ -1143,7 +1148,7 @@ static void update_voice_effect(SaModule* m, SaVoiceInfo* voice, SaChannel* chan
 
     SaPeriodInfo pi = do_arpeggio(m, voice, instr);
     do_portamento(&pi, voice);
-    do_vibrato(&pi, voice, instr);
+    do_vibrato(&pi, voice);
     do_amf(m, &pi, voice, instr);
     do_slide(m, &pi, voice);
 
@@ -1242,16 +1247,16 @@ static void do_portamento(SaPeriodInfo* pi, SaVoiceInfo* voice) {
 
 // DoVibrato
 
-static void do_vibrato(SaPeriodInfo* pi, SaVoiceInfo* voice, SaInstrument* instr) {
+static void do_vibrato(SaPeriodInfo* pi, SaVoiceInfo* voice) {
     if (voice->vibrato_delay != 255) {
         if (voice->vibrato_delay == 0) {
             int8_t vib_val = s_vibrato[voice->vibrato_position];
-            uint16_t vib_level = instr->vibrato_level;
+            uint16_t vib_level = voice->vibrato_level;
 
             if (vib_val != 0 && vib_level != 0)
                 pi->period += (uint16_t)((vib_val * 4) / (int16_t)vib_level);
 
-            voice->vibrato_position = (uint16_t)((voice->vibrato_position + instr->vibrato_speed) & 0xff);
+            voice->vibrato_position = (uint16_t)((voice->vibrato_position + voice->vibrato_speed) & 0xff);
         } else
             voice->vibrato_delay--;
     }
@@ -1427,7 +1432,7 @@ static void increment_synth_effect_position(SaVoiceInfo* voice, SaInstrument* in
 
     voice->synth_effect_position++;
 
-    if (voice->synth_effect_position >= stop_pos)
+    if (voice->synth_effect_position > stop_pos)
         voice->synth_effect_position = start_pos;
 }
 
@@ -1937,8 +1942,6 @@ SaModule* sa_create(const uint8_t* data, size_t size) {
     if (!m)
         return nullptr;
 
-    m->random_state = 12345;
-
     // Keep original data for export
     m->original_data = (uint8_t*)malloc(size);
     if (m->original_data) {
@@ -2063,8 +2066,8 @@ SaCell sa_pattern_cell(const SaModule* module, int position, int channel, int ro
     if (position < 0 || position >= module->num_positions || channel < 0 || channel >= SA_VOICES || row < 0) {
         return (SaCell) { 0 };
     }
-    const int index = module->positions[position][channel].start_track_row + row;
-    if (index >= module->num_track_lines) {
+    const uint64_t index = (uint64_t)module->positions[position][channel].start_track_row + (uint64_t)row;
+    if (index >= (uint64_t)module->num_track_lines) {
         return (SaCell) { 0 };
     }
     const SaTrackLine* line = &module->track_lines[index];
@@ -2167,6 +2170,58 @@ const char* sa_get_instrument_name(const SaModule* module, int inst) {
     if (!module || inst < 0 || inst >= module->num_instruments)
         return "";
     return module->instruments[inst].name;
+}
+
+bool sa_instrument_pcm(const SaModule* module, int inst, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                       uint32_t* loop_length) {
+    if (!module || inst < 0 || inst >= module->num_instruments)
+        return false;
+    const SaInstrument* in = &module->instruments[inst];
+    *loop_start = 0;
+    *loop_length = 0;
+    if (in->type != SA_INSTRUMENT_SAMPLE) {
+        if (in->waveform_number >= (uint16_t)module->num_waveforms
+            || module->waveform_data[in->waveform_number] == nullptr)
+            return false;
+        uint32_t size = in->waveform_length * 2U;
+        if (size > SA_WAVEFORM_SIZE)
+            size = SA_WAVEFORM_SIZE;
+        if (size == 0)
+            return false;
+        *data = module->waveform_data[in->waveform_number];
+        *length = size;
+        *loop_length = size;
+        return true;
+    }
+    // the same ranges play_sample_instrument hands to the channel
+    if (in->waveform_number >= (uint16_t)module->num_samples || module->sample_data[in->waveform_number] == nullptr)
+        return false;
+    uint32_t play_length = in->waveform_length;
+    uint32_t start = 0;
+    uint32_t loop = 0;
+    if (in->repeat_length == 0) {
+        loop = in->waveform_length * 2U;
+    } else if (in->repeat_length != 1) {
+        play_length += in->repeat_length;
+        start = in->waveform_length * 2U;
+        loop = in->repeat_length * 2U;
+    }
+    play_length *= 2;
+    if (play_length > module->sample_lengths[in->waveform_number])
+        play_length = module->sample_lengths[in->waveform_number];
+    if (play_length == 0)
+        return false;
+    if (loop == 0 || start >= play_length) {
+        start = 0;
+        loop = 0;
+    } else if (loop > play_length - start) {
+        loop = play_length - start;
+    }
+    *data = module->sample_data[in->waveform_number];
+    *length = play_length;
+    *loop_start = start;
+    *loop_length = loop;
+    return true;
 }
 
 float sa_get_instrument_param(const SaModule* module, int inst, const char* param) {

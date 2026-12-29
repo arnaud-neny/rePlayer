@@ -499,16 +499,18 @@ static void qc_do_arpeggio(QcModule* m, QcChannelInfo* ci, QcChannel* ch) {
 }
 
 static void qc_do_slide_up(QcChannelInfo* ci, QcChannel* ch) {
-    ci->period -= ci->track_line.effect_arg;
-    if (ci->period < 113)
-        ci->period = 113;
+    int32_t period = (int32_t)ci->period - (int32_t)ci->track_line.effect_arg;
+    if (period < 113)
+        period = 113;
+    ci->period = (uint16_t)period;
     qc_ch_set_amiga_period(ch, ci->period);
 }
 
 static void qc_do_slide_down(QcChannelInfo* ci, QcChannel* ch) {
-    ci->period += ci->track_line.effect_arg;
-    if (ci->period > 856)
-        ci->period = 856;
+    int32_t period = (int32_t)ci->period + (int32_t)ci->track_line.effect_arg;
+    if (period > 856)
+        period = 856;
+    ci->period = (uint16_t)period;
     qc_ch_set_amiga_period(ch, ci->period);
 }
 
@@ -656,12 +658,14 @@ static void qc_do_set_sample_offset(QcChannelInfo* ci, QcChannel* ch) {
         ci->start = offset;
     else {
         ci->start = ci->loop;
-        ci->length = ci->loop_length;
+        ci->length = ci->loop + ci->loop_length;
     }
 
-    if (ci->length > 0)
+    if (ci->length > ci->start) {
         qc_ch_play_sample(ch, ci->sample_data, ci->start, ci->length - ci->start);
-    else
+        if (ci->loop_length != 0)
+            qc_ch_set_loop(ch, ci->loop, ci->loop_length);
+    } else
         qc_ch_mute(ch);
 }
 
@@ -705,16 +709,18 @@ static void qc_do_set_filter(QcChannelInfo* ci) {
 }
 
 static void qc_do_fine_slide_up(QcChannelInfo* ci, QcChannel* ch) {
-    ci->period -= (uint16_t)(ci->track_line.effect_arg & 0x0f);
-    if (ci->period < 113)
-        ci->period = 113;
+    int32_t period = (int32_t)ci->period - (int32_t)(ci->track_line.effect_arg & 0x0f);
+    if (period < 113)
+        period = 113;
+    ci->period = (uint16_t)period;
     qc_ch_set_amiga_period(ch, ci->period);
 }
 
 static void qc_do_fine_slide_down(QcChannelInfo* ci, QcChannel* ch) {
-    ci->period += (uint16_t)(ci->track_line.effect_arg & 0x0f);
-    if (ci->period > 856)
-        ci->period = 856;
+    int32_t period = (int32_t)ci->period + (int32_t)(ci->track_line.effect_arg & 0x0f);
+    if (period > 856)
+        period = 856;
+    ci->period = (uint16_t)period;
     qc_ch_set_amiga_period(ch, ci->period);
 }
 
@@ -1095,6 +1101,7 @@ static void qc_play_tick(QcModule* m) {
     if (m->end_reached) {
         m->loop_count++;
         m->end_reached = false;
+        qc_clear_visited(m);
         qc_mark_visited(m, m->playing_info.current_position);
     }
 }
@@ -1255,6 +1262,21 @@ const char* qc_sample_name(const QcModule* module, int index) {
     return module->samples[index].name;
 }
 
+bool qc_sample_pcm(const QcModule* module, int index, QcSamplePcm* out) {
+    if (!module || index < 0 || index >= 256)
+        return false;
+    const QcSample* samp = &module->samples[index];
+    if (samp->data == nullptr || samp->length == 0)
+        return false;
+    // what the player hands to Paula: up to the end of the loop when the sample loops
+    const bool loops = (samp->control_byte & QC_SAMPLE_CONTROL_LOOP) != 0 && samp->loop_length != 0;
+    *out = (QcSamplePcm) { .data = samp->data,
+                           .frames = loops ? samp->loop_start + samp->loop_length : samp->length,
+                           .loop_start = loops ? samp->loop_start : 0,
+                           .loop_frames = loops ? samp->loop_length : 0 };
+    return true;
+}
+
 // Edit API
 
 int qc_get_instrument_count(const QcModule* module) {
@@ -1266,7 +1288,7 @@ int qc_get_num_patterns(const QcModule* module) {
 }
 
 int qc_get_pattern_rows(const QcModule* module, int pattern) {
-    if (!module || pattern < 0 || pattern >= module->number_of_patterns)
+    if (!module || !module->patterns || pattern < 0 || pattern >= 256 || !module->patterns[pattern].tracks)
         return 0;
     return module->patterns[pattern].number_of_rows + 1;
 }
@@ -1277,7 +1299,7 @@ int qc_get_num_positions(const QcModule* module) {
 
 void qc_get_cell(const QcModule* module, int pattern, int row, int channel, uint8_t* sample, int8_t* note,
                  uint8_t* effect, uint8_t* effect_arg) {
-    if (!module || pattern < 0 || pattern >= module->number_of_patterns || channel < 0 || channel >= 4) {
+    if (!module || !module->patterns || pattern < 0 || pattern >= 256 || channel < 0 || channel >= 4) {
         if (sample)
             *sample = 0;
         if (note)
@@ -1313,7 +1335,7 @@ void qc_get_cell(const QcModule* module, int pattern, int row, int channel, uint
 
 void qc_set_cell(QcModule* module, int pattern, int row, int channel, uint8_t sample, int8_t note, uint8_t effect,
                  uint8_t effect_arg) {
-    if (!module || pattern < 0 || pattern >= module->number_of_patterns || channel < 0 || channel >= 4)
+    if (!module || !module->patterns || pattern < 0 || pattern >= 256 || channel < 0 || channel >= 4)
         return;
     QcPattern* pat = &module->patterns[pattern];
     if (!pat->tracks || row < 0 || row > pat->number_of_rows)

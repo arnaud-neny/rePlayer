@@ -222,14 +222,17 @@ static uint16_t period_for_linear_note(const ScModule* m, uint32_t note) {
     return period_for_note(m, (note / 12) * 16 + note % 12);
 }
 
-static void calculate_period_table(ScModule* m) {
+static bool calculate_period_table(ScModule* m) {
     m->periods = (uint16_t*)calloc(SC_PERIOD_COUNT, sizeof(uint16_t));
+    if (!m->periods)
+        return false;
 
     int index = 0;
     for (int i = 2; i < 10; i++) {
         for (int j = 0; j < 16; j++)
             m->periods[index++] = (uint16_t)(sc_base_period[j] >> i);
     }
+    return true;
 }
 
 // Module identification
@@ -579,16 +582,22 @@ static bool load_module(ScModule* m, const uint8_t* data, size_t size) {
     reader_skip(&reader, 2); // skip version field area
     m->module_data.speed = reader_read_b_uint16(&reader);
 
+    const uint64_t samples_offset = 64ull + tracks_len;
+    const uint64_t pos_offset = samples_offset + samples_len;
+    const uint64_t instr_offset = pos_offset + position_list_len;
+    if (samples_offset > size || pos_offset > size || instr_offset > size || instr_offset > UINT32_MAX)
+        return false;
+
     if (!load_tracks(&reader, &m->module_data))
         return false;
 
-    if (!load_position_list(&reader, &m->module_data, 64 + tracks_len + samples_len, position_list_len))
+    if (!load_position_list(&reader, &m->module_data, (uint32_t)pos_offset, position_list_len))
         return false;
 
-    if (!load_instruments(&reader, &m->module_data, 64 + tracks_len + samples_len + position_list_len, sample_cmds_len))
+    if (!load_instruments(&reader, &m->module_data, (uint32_t)instr_offset, sample_cmds_len))
         return false;
 
-    if (!load_samples(&reader, &m->module_data, 64 + tracks_len))
+    if (!load_samples(&reader, &m->module_data, (uint32_t)samples_offset))
         return false;
 
     return true;
@@ -615,7 +624,7 @@ static void sc3x_set_tracks(ScModule* m) {
 }
 
 static uint8_t sc3x_handle_transpose(ScVoiceInfo3x* v, uint8_t note) {
-    int8_t transpose = v->transpose;
+    int8_t transpose = (int8_t)(v->transpose - 1);
 
     while (transpose != 0) {
         if (transpose > 0) {
@@ -680,9 +689,8 @@ static void sc3x_process_voice6(ScModule* m) {
 
         if (track[pos] != 0x00) {
             uint8_t dat1 = (uint8_t)(track[pos + 2] - 1);
+            // Original 68k runs `andi.w #$3f,d1; btst #6,d1; ori.w #$ff10,d1`, so the sign-extension is dead.
             uint16_t dat2 = (uint16_t)(track[pos + 3] & 0x3f);
-            if ((dat2 & 0x40) != 0)
-                dat2 |= 0xff10;
 
             if (dat1 == 4) {
                 m->voices_3x[0].transpose = (int8_t)dat2;
@@ -883,9 +891,8 @@ static void sc40_process_voice6(ScModule* m) {
 
             uint8_t dat1 = (uint8_t)(track[pos + 2] - 1);
 
+            // Original 68k runs `andi.w #$3f,d1; btst #6,d1; ori.w #$ff10,d1`, so the sign-extension is dead.
             uint16_t dat2 = (uint16_t)(track[pos + 3] & 0x3f);
-            if ((dat2 & 0x40) != 0)
-                dat2 |= 0xff10;
 
             if (dat1 == 4) {
                 m->voices_40_50[0].transpose = (int16_t)dat2;
@@ -1114,6 +1121,7 @@ static void sc40_handle_sample_commands_voice(ScModule* m, ScVoiceInfo40_50* v, 
                     switch (v->play_sample_command) {
                         case SC_PLAY_MUTE:
                             ch_mute(channel);
+                            ch_set_amiga_volume(channel, 0);
                             v->sample_command_position--;
                             v->sample_command_wait_counter = 1;
                             v->play_sample_command = SC_PLAY_PLAY;
@@ -1123,22 +1131,34 @@ static void sc40_handle_sample_commands_voice(ScModule* m, ScVoiceInfo40_50* v, 
                             ch_set_amiga_period(channel, v->period);
 
                             if (v->sample_data) {
-                                ch_play_sample(channel, v->sample_data, (uint32_t)voice_data_length(v), 0,
-                                               v->sample_length);
+                                uint32_t dlen = (uint32_t)voice_data_length(v);
+                                if (dlen >= 4)
+                                    memset(v->sample_data, 0, 4);
+                                else if (dlen > 0)
+                                    memset(v->sample_data, 0, dlen);
+                                ch_play_sample(channel, v->sample_data, dlen, 0, v->sample_length);
                                 channel->note = v->note;
                                 channel->instrument = v->instrument_number;
                             }
 
+                            v->sample_command_position--;
+                            v->sample_command_wait_counter = 1;
+                            v->play_sample_command = SC_PLAY_QUEUE;
+                            break;
+
+                        case SC_PLAY_QUEUE:
                             if (v->sample && v->sample->loop_end != 0) {
                                 v->hw_sample_data = v->sample_data;
                                 v->hw_data_length = (uint32_t)voice_data_length(v);
                                 v->hw_start_offset = v->sample->loop_start;
                                 v->hw_sample_length = (uint16_t)(v->sample->loop_end - v->sample->loop_start);
                             } else {
-                                v->hw_sample_length = 0;
+                                v->hw_sample_data = v->sample_data;
+                                v->hw_data_length = (uint32_t)voice_data_length(v);
+                                v->hw_start_offset = 0;
+                                v->hw_sample_length = 4;
                             }
 
-                            v->sample_command_wait_counter = 1;
                             v->play_sample_command = SC_PLAY_MUTE;
                             break;
                     }
@@ -1389,7 +1409,10 @@ ScModule* sc_create(const uint8_t* data, size_t size) {
         return nullptr;
     }
 
-    calculate_period_table(m);
+    if (!calculate_period_table(m)) {
+        sc_destroy(m);
+        return nullptr;
+    }
 
     if (type == SC_TYPE_3X) {
         m->is_3x = true;
@@ -1401,6 +1424,10 @@ ScModule* sc_create(const uint8_t* data, size_t size) {
                 m->is_version_32 = sc_known_3x_modules[i].is_version_32;
                 m->num_songs_3x = sc_known_3x_modules[i].num_songs;
                 m->song_info_3x = (ScSongInfo3x*)malloc(m->num_songs_3x * sizeof(ScSongInfo3x));
+                if (!m->song_info_3x) {
+                    sc_destroy(m);
+                    return nullptr;
+                }
                 for (int j = 0; j < m->num_songs_3x; j++)
                     m->song_info_3x[j] = sc_known_3x_modules[i].songs[j];
 
@@ -1419,6 +1446,10 @@ ScModule* sc_create(const uint8_t* data, size_t size) {
             m->is_version_32 = false;
             m->num_songs_3x = 1;
             m->song_info_3x = (ScSongInfo3x*)malloc(sizeof(ScSongInfo3x));
+            if (!m->song_info_3x) {
+                sc_destroy(m);
+                return nullptr;
+            }
             m->song_info_3x[0].start_position = 0;
             m->song_info_3x[0].end_position = (uint16_t)m->module_data.position_list.position_count;
         }
@@ -1433,6 +1464,10 @@ ScModule* sc_create(const uint8_t* data, size_t size) {
                 if (sc_known_40_modules[i].total_length == total_length) {
                     m->num_songs_40_50 = sc_known_40_modules[i].num_songs;
                     m->song_info_40_50 = (ScSongInfo40_50*)malloc(m->num_songs_40_50 * sizeof(ScSongInfo40_50));
+                    if (!m->song_info_40_50) {
+                        sc_destroy(m);
+                        return nullptr;
+                    }
                     for (int j = 0; j < m->num_songs_40_50; j++)
                         m->song_info_40_50[j] = sc_known_40_modules[i].songs[j];
                     found = true;
@@ -1443,6 +1478,10 @@ ScModule* sc_create(const uint8_t* data, size_t size) {
             if (!found) {
                 m->num_songs_40_50 = 1;
                 m->song_info_40_50 = (ScSongInfo40_50*)malloc(sizeof(ScSongInfo40_50));
+                if (!m->song_info_40_50) {
+                    sc_destroy(m);
+                    return nullptr;
+                }
                 m->song_info_40_50[0].start_position = 0;
                 m->song_info_40_50[0].end_position = (uint16_t)m->module_data.position_list.position_count;
                 m->song_info_40_50[0].speed = m->module_data.speed;
@@ -1452,6 +1491,10 @@ ScModule* sc_create(const uint8_t* data, size_t size) {
             // SC_TYPE_50
             m->num_songs_40_50 = 1;
             m->song_info_40_50 = (ScSongInfo40_50*)malloc(sizeof(ScSongInfo40_50));
+            if (!m->song_info_40_50) {
+                sc_destroy(m);
+                return nullptr;
+            }
             m->song_info_40_50[0].start_position = 0;
             m->song_info_40_50[0].end_position = (uint16_t)m->module_data.position_list.position_count;
             m->song_info_40_50[0].speed = m->module_data.speed;
@@ -1562,6 +1605,41 @@ int sc_get_instrument_count(const ScModule* module) {
 
 int sc_get_num_samples(const ScModule* module) {
     return module ? module->module_data.num_samples : 0;
+}
+
+bool sc_sample_pcm(const ScModule* module, int n, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                   uint32_t* loop_length) {
+    if (!module || n < 0 || n >= module->module_data.num_samples)
+        return false;
+    const ScSample* sample = &module->module_data.samples[n];
+    if (sample->sample_data == nullptr || sample->sample_data_length <= 0)
+        return false;
+    const uint32_t available = (uint32_t)sample->sample_data_length;
+    // the 3.x player loops only from a loop start above 0, the later ones from any loop end above the start
+    const bool loops
+        = sample->loop_end > sample->loop_start && (module->module_type != SC_TYPE_3X || sample->loop_start != 0);
+    uint32_t end = sample->length;
+    *loop_start = 0;
+    *loop_length = 0;
+    if (loops) {
+        *loop_start = sample->loop_start;
+        *loop_length = (uint32_t)(sample->loop_end - sample->loop_start);
+        if (*loop_start + *loop_length > end)
+            end = *loop_start + *loop_length;
+    }
+    if (end > available)
+        end = available;
+    if (end == 0 || *loop_start >= end) {
+        *loop_start = 0;
+        *loop_length = 0;
+    } else if (*loop_start + *loop_length > end) {
+        *loop_length = end - *loop_start;
+    }
+    if (end == 0)
+        return false;
+    *data = sample->sample_data;
+    *length = end;
+    return true;
 }
 
 float sc_get_instrument_param(const ScModule* module, int inst, const char* param) {

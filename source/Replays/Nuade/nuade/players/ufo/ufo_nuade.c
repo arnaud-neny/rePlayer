@@ -66,6 +66,14 @@ static void ufo_metadata(void* user_data, const NuadeMetadataSink* sink) {
     sink->set_tag(sink->ctx, NUADE_META_FORMAT, "UFO");
 }
 
+#define UFO_GRID_TICKS 6 // voices run independently: display grid only
+
+static uint32_t ufo_grid_ticks(void* user_data, uint32_t subsong) {
+    (void)user_data;
+    (void)subsong;
+    return UFO_GRID_TICKS;
+}
+
 static uint32_t ufo_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_t cap) {
     const UfoPlayer* player = (const UfoPlayer*)user_data;
     const uint32_t n = cap < UFO_VOICES ? cap : UFO_VOICES;
@@ -74,6 +82,23 @@ static uint32_t ufo_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_t ca
         out[i] = (NuadeVoiceInfo) { .note = v.note, .instrument = v.instrument };
     }
     return n;
+}
+
+static uint32_t ufo_sample_count(void* user_data) {
+    (void)user_data;
+    return UFO_INSTRUMENTS;
+}
+
+static bool ufo_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!ufo_instrument_pcm((const UfoPlayer*)user_data, (int)n, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = data, .frames = length, .bits = 8, .loop_start = loop_start, .loop_frames = loop_length
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_ufo = {
@@ -89,6 +114,9 @@ const NuadePlayer nuade_player_ufo = {
     .tick = ufo_tick_song,
     .metadata = ufo_metadata,
     .voice_info = ufo_voice_info,
+    .grid_ticks = ufo_grid_ticks,
+    .sample_count = ufo_sample_count,
+    .sample_get = ufo_sample_get,
 };
 
 UfoPlayer* ufo_from_nuade(NuadeSong* song) {

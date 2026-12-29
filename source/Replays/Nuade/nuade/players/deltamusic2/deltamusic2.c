@@ -42,6 +42,7 @@
 #define INST_SAMPLE_FLAG 0x26 // top bit set: a sample instrument
 #define INST_INDEX 0x27       // sample number (low 3 bits) or sound table delay
 #define INST_SOUND_TABLE 0x28
+#define INST_SIZE 0x58
 
 #define NO_BUFFER 0xffffffffu // the buffer Paula's address registers hold after reset
 
@@ -72,31 +73,52 @@ static void wr16(Dm2Module* m, uint32_t at, uint16_t v) {
 // Start-up ($1fc, $36c)
 
 // Where the player's start-up finds the parts of the song.
-static void locate_song(const Dm2Module* m, Dm2Vars* v) {
-    uint32_t p = DM2_SONG_HEADER + 16;
-    v->tracks[0] = p;
+static bool locate_song(const Dm2Module* m, Dm2Vars* v) {
+    uint64_t p = DM2_SONG_HEADER + 16;
+    if (p > m->file_size)
+        return false;
+    v->tracks[0] = (uint32_t)p;
     for (int i = 1; i < DM2_CHANNELS; i++) {
         p += rd16(m, DM2_SONG_HEADER + 4 * (uint32_t)i - 2);
-        v->tracks[i] = p;
+        if (p > m->file_size)
+            return false;
+        v->tracks[i] = (uint32_t)p;
     }
     p += rd16(m, DM2_SONG_HEADER + 4 * 3 + 2);
+    if (p > m->file_size)
+        return false;
 
-    const uint32_t block_bytes = rd32(m, p);
+    const uint32_t block_bytes = rd32(m, (uint32_t)p);
     p += 4;
-    v->blocks = p;
+    if (p > m->file_size)
+        return false;
+    v->blocks = (uint32_t)p;
     p += block_bytes;
-    v->inst_offsets = p;
-    p += 0xfe;
-    const uint32_t inst_bytes = rd16(m, p);
+    if (p > m->file_size)
+        return false;
+    v->inst_offsets = (uint32_t)p;
+    p += 2 * DM2_INSTRUMENTS;
+    if (p > m->file_size)
+        return false;
+    const uint32_t inst_bytes = rd16(m, (uint32_t)p);
     p += 2;
-    v->inst_base = p;
+    if (p > m->file_size)
+        return false;
+    v->inst_base = (uint32_t)p;
     p += inst_bytes;
-    const uint32_t wave_bytes = rd32(m, p);
+    if (p > m->file_size)
+        return false;
+    const uint32_t wave_bytes = rd32(m, (uint32_t)p);
     p += 4;
-    v->waveforms = p;
+    if (p > m->file_size)
+        return false;
+    v->waveforms = (uint32_t)p;
     p += wave_bytes;
-    v->sample_offsets = p + 0x40;
-    v->sample_base = p + 0x60;
+    if (p + 0x60 > m->file_size)
+        return false;
+    v->sample_offsets = (uint32_t)(p + 0x40);
+    v->sample_base = (uint32_t)(p + 0x60);
+    return true;
 }
 
 // A voice starts from the record the module was saved with; start-up resets some fields and leaves the others.
@@ -127,13 +149,14 @@ static void init_voice(const Dm2Module* m, int index, Dm2Voice* v) {
     v->shown_instrument = -1;
 }
 
-static void init_sound(Dm2Module* m) {
+static bool init_sound(Dm2Module* m) {
     memcpy(m->image, m->file, m->file_size);
     memset(m->image + m->file_size, 0, m->image_size - m->file_size);
 
     Dm2Vars* v = &m->vars;
     const uint32_t vars = DM2_VARS;
-    locate_song(m, v);
+    if (!locate_song(m, v))
+        return false;
     v->noise_seed = rd32(m, vars + 0x2a);
     v->master_volume = (int8_t)rd8(m, vars + 0x2e);
     v->speed = (int8_t)rd8(m, vars + 0x2f);
@@ -147,6 +170,7 @@ static void init_sound(Dm2Module* m) {
     m->loop_count = 0;
     m->wrapped_mask = 0;
     m->tick_number = 0;
+    return true;
 }
 
 // Play routine ($3bc, $49e)
@@ -523,12 +547,7 @@ Dm2Module* dm2_create(const uint8_t* data, size_t size) {
         return nullptr;
     }
     memcpy(m->file, data, size);
-    init_sound(m);
-
-    // The parts of the song must lie in the file.
-    const Dm2Vars* v = &m->vars;
-    if (v->blocks > size || v->inst_offsets > size || v->inst_base > size || v->waveforms > size
-        || v->sample_offsets > size || v->sample_base > size) {
+    if (!init_sound(m)) {
         dm2_destroy(m);
         return nullptr;
     }
@@ -564,8 +583,7 @@ bool dm2_start(Dm2Module* module, int subsong, NuadeVoices* voices) {
         return false;
 
     module->voices = voices;
-    init_sound(module);
-    return true;
+    return init_sound(module);
 }
 
 // Display
@@ -583,10 +601,21 @@ int dm2_order_count(const Dm2Module* module) {
     return count;
 }
 
+// The instrument number of the voice's current instrument data. Before its first note a voice plays the data at the
+// start of the instrument area, which is the instrument with offset 0, if the song has one.
+static int current_instrument(const Dm2Module* module, const Dm2Voice* v) {
+    if (v->shown_instrument >= 0)
+        return v->shown_instrument;
+    for (uint32_t n = 1; n <= DM2_INSTRUMENTS; n++)
+        if (rd16(module, module->vars.inst_offsets + 2 * (n - 1)) == v->instrument - module->vars.inst_base)
+            return (int)n;
+    return -1;
+}
+
 Dm2VoiceState dm2_voice_state(const Dm2Module* module, int voice) {
     const Dm2Voice* v = &module->voice[voice];
     return (Dm2VoiceState) { .note = v->shown_instrument >= 0 ? note_of_index(module, v->shown_note) : -1,
-                             .instrument = v->shown_instrument,
+                             .instrument = current_instrument(module, v),
                              .order = v->shown_track_pos / 2,
                              .row = v->shown_row / 4,
                              .speed = module->vars.speed + 1 };
@@ -607,4 +636,86 @@ Dm2Cell dm2_cell(const Dm2Module* module, int order, int voice, int row) {
     cell.effect = rd8(module, line + 2);
     cell.effect_arg = rd8(module, line + 3);
     return cell;
+}
+
+// The module as loaded, which the sounds are read from
+
+static uint8_t file_u8(const Dm2Module* m, uint32_t at) {
+    return at < m->file_size ? m->file[at] : 0;
+}
+
+static uint16_t file_u16(const Dm2Module* m, uint32_t at) {
+    return (uint16_t)((file_u8(m, at) << 8) | file_u8(m, at + 1));
+}
+
+// The bytes of the instrument records: the area ends where the waveforms' size word starts.
+static uint32_t instrument_area_size(const Dm2Module* m) {
+    if (m->vars.waveforms < 4 || m->vars.waveforms - 4 < m->vars.inst_base)
+        return 0;
+    return m->vars.waveforms - 4 - m->vars.inst_base;
+}
+
+// A note of a block row names the instrument; the offset table has no other sign of which entries are in use
+// (the unused ones are 0, like the first instrument's)
+static bool instrument_used(const Dm2Module* m, int instrument) {
+    for (uint32_t row = m->vars.blocks; row + 4 <= m->vars.inst_offsets && row + 4 <= m->file_size; row += 4)
+        if (file_u8(m, row) != 0 && file_u8(m, row + 1) == instrument)
+            return true;
+    return false;
+}
+
+// The wave number a synth instrument's sound table starts with, following a jump
+static bool first_table_wave(const Dm2Module* m, uint32_t inst, uint8_t* wave) {
+    const uint32_t table = inst + INST_SOUND_TABLE;
+    uint8_t position = 0;
+    *wave = file_u8(m, table);
+    if (*wave == 0xff) {
+        position = file_u8(m, table + 1);
+        *wave = file_u8(m, table + position);
+    }
+    return *wave != 0xff;
+}
+
+bool dm2_instrument_pcm(const Dm2Module* module, int instrument, const uint8_t** data, uint32_t* length,
+                        uint32_t* loop_start, uint32_t* loop_length) {
+    if (!module || instrument < 1 || instrument > DM2_INSTRUMENTS)
+        return false;
+    const uint32_t offset = file_u16(module, module->vars.inst_offsets + 2u * (uint32_t)(instrument - 1));
+    const uint32_t inst = offset + module->vars.inst_base;
+    // the offset table has 127 words; those past the last instrument point behind the instrument area
+    if (offset + INST_SIZE > instrument_area_size(module) || (offset == 0 && !instrument_used(module, instrument)))
+        return false;
+
+    uint32_t start;
+    uint32_t size = (uint32_t)file_u16(module, inst + INST_LENGTH) * 2;
+    *loop_start = 0;
+    *loop_length = 0;
+    if (file_u8(module, inst + INST_SAMPLE_FLAG) & 0x80) {
+        start = sample_address(module, inst);
+        const uint32_t repeat_start = file_u16(module, inst + INST_REPEAT_START);
+        const uint32_t repeat_length = (uint32_t)file_u16(module, inst + INST_REPEAT_LENGTH) * 2;
+        if (repeat_length > 2) {
+            *loop_start = repeat_start;
+            *loop_length = repeat_length;
+            size = size > repeat_start + repeat_length ? size : repeat_start + repeat_length;
+        }
+    } else {
+        uint8_t wave;
+        if (!first_table_wave(module, inst, &wave) || wave == 0)
+            return false; // wave 0 starts with the generated noise
+        start = module->vars.waveforms + ((uint32_t)wave << 8);
+        *loop_length = size;
+    }
+    if (size == 0 || start >= module->file_size)
+        return false;
+    if (size > module->file_size - start) {
+        size = module->file_size - start;
+        if (*loop_start >= size || *loop_length > size - *loop_start) {
+            *loop_start = 0;
+            *loop_length = 0;
+        }
+    }
+    *data = module->file + start;
+    *length = size;
+    return true;
 }

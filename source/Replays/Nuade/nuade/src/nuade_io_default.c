@@ -76,7 +76,7 @@ static bool default_list_dir(struct NuadeIoPrivate* self, const char* url, Nuade
     }
 
 #if defined(PLATFORM_WINDOWS)
-    char pattern[1024];
+    char pattern[4096];
     const int n = snprintf(pattern, sizeof(pattern), "%s\\*", url);
     if (n < 0 || (size_t)n >= sizeof(pattern)) {
         return false;
@@ -104,7 +104,7 @@ static bool default_list_dir(struct NuadeIoPrivate* self, const char* url, Nuade
             continue;
         }
         // stat, not dirent's d_type: d_type is not POSIX
-        char path[1024];
+        char path[4096];
         struct stat st;
         const int n = snprintf(path, sizeof(path), "%s/%s", url, entry->d_name);
         const bool is_dir = n > 0 && (size_t)n < sizeof(path) && stat(path, &st) == 0 && S_ISDIR(st.st_mode);

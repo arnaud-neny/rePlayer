@@ -93,7 +93,8 @@ static uint32_t instereo2_voice_info(void* user_data, NuadeVoiceInfo* out, uint3
 
 static NuadeTrackerInfoResult instereo2_tracker_info(void* user_data, const NuadePosition* at) {
     const Is2Module* module = (const Is2Module*)user_data;
-    if ((int)at->order >= is2_position_count(module)) {
+    const int count = is2_position_count(module);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -130,9 +131,32 @@ static NuadePatternCell instereo2_cell(const void* ctx, uint32_t order, uint32_t
 
 static uint32_t instereo2_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                         int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
-    const uint32_t rows = at->rows != 0 ? at->rows : (uint32_t)is2_default_rows((const Is2Module*)user_data);
+    const Is2Module* module = (const Is2Module*)user_data;
+    const int count = is2_position_count(module);
+    if (count <= 0 || at->order >= (uint32_t)count) {
+        return 0;
+    }
+    const uint32_t rows = at->rows != 0 ? at->rows : (uint32_t)is2_default_rows(module);
     return nuade_tracker_fill(at, INSTEREO2_NUADE_VOICES, rows, channel, row_lo, row_hi, out, cap, instereo2_cell,
                               user_data);
+}
+
+static uint32_t instereo2_sample_count(void* user_data) {
+    return (uint32_t)is2_sound_count((const Is2Module*)user_data);
+}
+
+static bool instereo2_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    Is2SoundPcm sound;
+    if (!is2_sound_pcm((const Is2Module*)user_data, (int)n, &sound)) {
+        return false;
+    }
+    *out = (NuadeExportSample) { .index = sound.instrument,
+                                 .data = sound.data,
+                                 .frames = sound.length,
+                                 .bits = 8,
+                                 .loop_start = sound.loop_start,
+                                 .loop_frames = sound.loop_length };
+    return true;
 }
 
 const NuadePlayer nuade_player_instereo2 = {
@@ -152,6 +176,8 @@ const NuadePlayer nuade_player_instereo2 = {
     .tracker_info = instereo2_tracker_info,
     .tracker_cells = instereo2_tracker_cells,
     .dump_state = instereo2_dump_state,
+    .sample_count = instereo2_sample_count,
+    .sample_get = instereo2_sample_get,
 };
 
 Is2Module* is2_from_nuade(NuadeSong* song) {

@@ -566,6 +566,7 @@ static void play_tick(OktModule* m) {
     if (m->end_reached) {
         m->loop_count++;
         m->end_reached = false;
+        clear_visited(m);
         mark_position_visited(m, m->song_pos);
     }
 }
@@ -787,8 +788,23 @@ static bool load_module(OktModule* m, const uint8_t* data, size_t size) {
                 // A truncated file keeps the part of the sample that is present
                 uint32_t remaining = (uint32_t)(reader.size - reader.pos);
                 uint32_t read_len = chunk_size < remaining ? chunk_size : remaining;
-                uint32_t alloc_len = chunk_size > samp->length ? chunk_size : samp->length;
-                samp->sample_data = (int8_t*)calloc(alloc_len, sizeof(int8_t));
+                if (samp->length > read_len) {
+                    samp->length = read_len;
+                    if (samp->repeat_start >= samp->length) {
+                        samp->repeat_start = 0;
+                        samp->repeat_length = 0;
+                    } else if (samp->repeat_length > samp->length - samp->repeat_start) {
+                        samp->repeat_length = samp->length - samp->repeat_start;
+                    }
+                }
+                if (read_len == 0) {
+                    samp->length = 0;
+                    samp->repeat_start = 0;
+                    samp->repeat_length = 0;
+                    read_samp++;
+                    goto next_chunk;
+                }
+                samp->sample_data = (int8_t*)calloc(read_len, sizeof(int8_t));
                 if (!samp->sample_data)
                     return false;
 
@@ -960,6 +976,22 @@ const char* okt_instrument_name(const OktModule* module, int inst) {
     if (!module || inst < 0 || inst >= (int)module->samp_num)
         return "";
     return module->samples[inst].name;
+}
+
+bool okt_instrument_pcm(const OktModule* module, int inst, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                        uint32_t* loop_length) {
+    if (!module || inst < 0 || inst >= (int)module->samp_num)
+        return false;
+    const OktSample* s = &module->samples[inst];
+    if (s->sample_data == nullptr || s->length == 0)
+        return false;
+    *data = s->sample_data;
+    *length = s->length;
+    // a repeat of one word holds the last word of the sample: no loop
+    const bool loops = s->repeat_length > 2;
+    *loop_start = loops ? s->repeat_start : 0;
+    *loop_length = loops ? s->repeat_length : 0;
+    return true;
 }
 
 // Edit API

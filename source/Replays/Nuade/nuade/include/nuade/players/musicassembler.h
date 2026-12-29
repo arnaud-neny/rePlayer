@@ -143,11 +143,11 @@ typedef struct MaPlayer {
 
     int current_subsong;
     bool ended; // set during a tick when the song data ran out or is malformed
-    bool channel_end[4];
 
-    // The song loops when every voice has wrapped to the start of its position list since the last loop.
+    // The song loops when every active voice has wrapped to the start of its position list since the last loop.
     uint32_t loop_count;
     uint8_t wrapped_mask;
+    uint8_t inactive_mask;
 
     MaGlobalPlayingInfo playing_info;
     MaVoiceInfo voices[4];
@@ -202,6 +202,10 @@ bool ma_voice_started(const MaModule* module, int voice, int* note, int* instrum
 
 int ma_sample_count(const MaModule* module);
 /* Sample name, "" when out of range. */
+// The sample an instrument plays as it is stored (8-bit data, the length and the repeat in bytes; a waveform loops
+// whole). False for an instrument without sample data.
+bool ma_instrument_pcm(const MaModule* module, int index, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                       uint32_t* loop_length);
 const char* ma_sample_name(const MaModule* module, int index);
 
 /* Track data access for pattern editing */

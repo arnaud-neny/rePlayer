@@ -72,7 +72,8 @@ static uint32_t tronic_nuade_voice_info(void* user_data, NuadeVoiceInfo* out, ui
 }
 
 static NuadeTrackerInfoResult tronic_nuade_tracker_info(void* user_data, const NuadePosition* at) {
-    if ((int)at->order >= tronic_order_count((const TronicPlayer*)user_data)) {
+    const int count = tronic_order_count((const TronicPlayer*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -102,11 +103,28 @@ static NuadePatternCell tronic_nuade_cell(const void* ctx, uint32_t order, uint3
 
 static uint32_t tronic_nuade_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                            int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
-    if ((int)at->order >= tronic_order_count((const TronicPlayer*)user_data)) {
+    const int count = tronic_order_count((const TronicPlayer*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return 0;
     }
     return nuade_tracker_fill(at, TRONIC_VOICES, TRONIC_ROWS, channel, row_lo, row_hi, out, cap, tronic_nuade_cell,
                               user_data);
+}
+
+static uint32_t tronic_nuade_sample_count(void* user_data) {
+    return (uint32_t)tronic_instrument_count((const TronicPlayer*)user_data);
+}
+
+static bool tronic_nuade_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!tronic_instrument_pcm((const TronicPlayer*)user_data, (int)n, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = data, .frames = length, .bits = 8, .loop_start = loop_start, .loop_frames = loop_length
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_tronic = {
@@ -125,6 +143,8 @@ const NuadePlayer nuade_player_tronic = {
     .voice_info = tronic_nuade_voice_info,
     .tracker_cells = tronic_nuade_tracker_cells,
     .tracker_info = tronic_nuade_tracker_info,
+    .sample_count = tronic_nuade_sample_count,
+    .sample_get = tronic_nuade_sample_get,
 };
 
 TronicPlayer* tronic_from_nuade(NuadeSong* song) {

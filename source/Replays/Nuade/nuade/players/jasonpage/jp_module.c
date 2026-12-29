@@ -297,7 +297,7 @@ static bool layout_realms(const JpMemory* mem, JpLayout* layout) {
 }
 
 static bool module_read(Module* module, const uint8_t* data, size_t size) {
-    if (size > MAX_MODULE_SIZE) {
+    if (data == nullptr || size == 0 || size > MAX_MODULE_SIZE) {
         return false;
     }
     module->mem.data = malloc(size);

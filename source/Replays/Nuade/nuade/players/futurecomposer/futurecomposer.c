@@ -260,7 +260,7 @@ static void fc_new_note(FcModule* m, uint32_t chan) {
         ch_mute(ch);
 
         // Find the volume sequence
-        uint8_t inst = (uint8_t)((info & 0x3f) + voi->sound_transpose);
+        int inst = (uint8_t)((info & 0x3f) + voi->sound_transpose);
         voi->shown_note = voi->cur_note + voi->transpose;
         voi->shown_inst = inst < m->vol_num ? inst : -1;
         if (inst >= m->vol_num)
@@ -485,6 +485,10 @@ static void fc_effect(FcModule* m, uint32_t chan) {
                     switch (voi->volume_seq[voi->volume_seq_pos]) {
                         // Volume bend
                         case 0xea: {
+                            if (voi->volume_seq_pos + 2 >= FC_VOL_SEQ_LEN) {
+                                voi->volume_seq_pos = FC_VOL_SEQ_LEN;
+                                break;
+                            }
                             voi->volume_bend_speed = voi->volume_seq[voi->volume_seq_pos + 1];
                             voi->volume_bend_time = voi->volume_seq[voi->volume_seq_pos + 2];
                             voi->volume_seq_pos += 3;
@@ -495,6 +499,10 @@ static void fc_effect(FcModule* m, uint32_t chan) {
 
                         // New volume sustain
                         case 0xe8: {
+                            if (voi->volume_seq_pos + 1 >= FC_VOL_SEQ_LEN) {
+                                voi->volume_seq_pos = FC_VOL_SEQ_LEN;
+                                break;
+                            }
                             voi->vol_sus_counter = voi->volume_seq[voi->volume_seq_pos + 1];
                             voi->volume_seq_pos += 2;
                             break;
@@ -502,6 +510,10 @@ static void fc_effect(FcModule* m, uint32_t chan) {
 
                         // Set new position
                         case 0xe0: {
+                            if (voi->volume_seq_pos + 1 >= FC_VOL_SEQ_LEN) {
+                                voi->volume_seq_pos = FC_VOL_SEQ_LEN;
+                                break;
+                            }
                             voi->volume_seq_pos = (uint16_t)((voi->volume_seq[voi->volume_seq_pos + 1] & 0x3f) - 5);
                             parse_effect = true;
                             break;
@@ -589,12 +601,11 @@ static void fc_effect(FcModule* m, uint32_t chan) {
     period += voi->pitch;
 
     // Check for bounds
+    uint16_t max_period = m->is_smod ? 1712 : 3424;
     if (period < 113)
         period = 113;
-    else {
-        if (period > 3424)
-            period = 3424;
-    }
+    else if (period > max_period)
+        period = max_period;
 
     if (voi->volume < 0)
         voi->volume = 0;
@@ -978,8 +989,9 @@ static bool load_module(FcModule* m, const uint8_t* data, size_t size) {
             }
         }
 
-        // Skip pad bytes
-        reader_b_u16(&reader);
+        // Skip pad bytes (FC14 has 2 pad bytes between samples; SMOD does not)
+        if (!m->is_smod)
+            reader_b_u16(&reader);
 
         if (reader_eof(&reader))
             return false;
@@ -1495,4 +1507,67 @@ FcCell fc_cell(const FcModule* module, int order, int voice, int row) {
     }
     cell.flags = line->info & 0xc0;
     return cell;
+}
+
+// The sounds: the 90 waveform slots (10 samples, 80 wavetables), then the 20 entries of each multi sample in the order
+// of their slots.
+
+#define FC_MULTI_ENTRIES 20
+
+static uint32_t multi_sample_count(const FcModule* module) {
+    uint32_t count = 0;
+    for (int i = 0; i < FC_SAMPLE_COUNT; i++) {
+        count += module->samp_info[i].multi != nullptr;
+    }
+    return count;
+}
+
+uint32_t fc_sound_count(const FcModule* module) {
+    return FC_SAMPLE_COUNT + multi_sample_count(module) * FC_MULTI_ENTRIES;
+}
+
+bool fc_sound_pcm(const FcModule* module, uint32_t n, uint32_t* number, const int8_t** data, uint32_t* length,
+                  uint32_t* loop_start, uint32_t* loop_length) {
+    const int8_t* address = nullptr;
+    uint32_t bytes = 0;
+    uint32_t start = 0;
+    uint32_t loop = 0;
+    if (n < FC_SAMPLE_COUNT) {
+        const FcSample* sample = &module->samp_info[n];
+        *number = n;
+        address = sample->address;
+        bytes = sample->length;
+        start = sample->loop_start;
+        loop = sample->loop_length;
+    } else {
+        uint32_t multi = (n - FC_SAMPLE_COUNT) / FC_MULTI_ENTRIES;
+        const uint32_t entry = (n - FC_SAMPLE_COUNT) % FC_MULTI_ENTRIES;
+        for (int i = 0; i < FC_SAMPLE_COUNT; i++) {
+            if (module->samp_info[i].multi == nullptr) {
+                continue;
+            }
+            if (multi-- == 0) {
+                const FcMultiSampleEntry* sample = &module->samp_info[i].multi->sample[entry];
+                *number = FC_SAMPLE_COUNT + (uint32_t)i * FC_MULTI_ENTRIES + entry;
+                address = sample->address;
+                bytes = sample->length;
+                start = sample->loop_start;
+                loop = sample->loop_length;
+                break;
+            }
+        }
+    }
+    if (address == nullptr || bytes == 0) {
+        return false;
+    }
+    *data = address;
+    *length = bytes;
+    // a loop of two bytes or less is not set; one that runs past the end is cut at it
+    *loop_start = 0;
+    *loop_length = 0;
+    if (loop > 2 && start < bytes) {
+        *loop_start = start;
+        *loop_length = start + loop > bytes ? bytes - start : loop;
+    }
+    return true;
 }

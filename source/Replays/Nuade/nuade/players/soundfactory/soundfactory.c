@@ -123,16 +123,25 @@ static uint32_t sf_pop(SfVoiceInfo* v) {
 
 static void sf_ch_mute(SfChannel* c) {
     c->active = false;
+    c->queue_pending = false;
 }
 
-static void sf_ch_play(SfChannel* c, int8_t* data, uint32_t start, uint32_t len) {
+static void sf_ch_play(SfChannel* c, int8_t* data, uint32_t data_size, uint32_t start, uint32_t len) {
     c->sample_data = data;
+    c->sample_data_size = data_size;
     c->sample_offset = start;
     c->sample_length = start + len;
     c->loop_start = 0;
     c->loop_length = 0;
     c->active = true;
     c->play_pending = true;
+    c->queue_pending = false;
+}
+
+static void sf_ch_queue_release(SfChannel* c, uint32_t offset, uint32_t len) {
+    c->queue_pending = true;
+    c->queue_offset = offset;
+    c->queue_length = len;
 }
 
 static void sf_ch_set_loop(SfChannel* c, uint32_t start, uint32_t len) {
@@ -246,9 +255,8 @@ static uint32_t sf_min_u32(uint32_t a, uint32_t b) {
 }
 
 static void sf_mix(SfVoiceInfo* v, SfInstrument* instr) {
-    uint16_t slen = (uint16_t)(instr->sample_length * 2);
-    if (slen > SF_PHASING_SIZE)
-        slen = SF_PHASING_SIZE;
+    uint32_t slen32 = (uint32_t)instr->sample_length * 2u;
+    uint16_t slen = slen32 > SF_PHASING_SIZE ? SF_PHASING_SIZE : (uint16_t)slen32;
     int8_t* sdata = instr->sample_data;
     int8_t* pbuf = v->phasing_buffer;
 
@@ -278,9 +286,8 @@ static int16_t sf_average(int8_t* data, uint16_t slen, uint16_t offset, int16_t 
 }
 
 static void sf_filter(SfVoiceInfo* v, SfInstrument* instr) {
-    uint16_t slen = (uint16_t)(instr->sample_length * 2);
-    if (slen > SF_PHASING_SIZE)
-        slen = SF_PHASING_SIZE;
+    uint32_t slen32 = (uint32_t)instr->sample_length * 2u;
+    uint16_t slen = slen32 > SF_PHASING_SIZE ? SF_PHASING_SIZE : (uint16_t)slen32;
     int8_t* sdata = instr->sample_data;
     int8_t* pbuf = v->phasing_buffer;
 
@@ -497,11 +504,11 @@ static bool sf_new_note(SfModule* m, SfVoiceInfo* v, SfChannel* ch, SfInstrument
     if (instr->dasr_sustain_offset != 0) {
         const uint32_t loop_start = sf_min_u32(instr->dasr_sustain_offset * 2U, limit);
         const uint32_t loop_end = sf_min_u32(instr->dasr_release_offset * 2U, limit);
-        sf_ch_play(ch, sdata, 0, loop_end);
+        sf_ch_play(ch, sdata, limit, 0, loop_end);
         sf_ch_set_loop(ch, loop_start, loop_end > loop_start ? loop_end - loop_start : 0);
     } else {
         const uint32_t length = sf_min_u32(instr->sample_length * 2U, limit);
-        sf_ch_play(ch, sdata, 0, length);
+        sf_ch_play(ch, sdata, limit, 0, length);
         if (!(flags & SF_FLAG_ONE_SHOT))
             sf_ch_set_loop(ch, 0, length);
     }
@@ -534,13 +541,15 @@ static void sf_modulator(SfModule* m, SfVoiceInfo* v, SfChannel* ch, SfInstrumen
             if (v->portamento_counter == 0) {
                 v->portamento_counter = instr->portamento_speed;
                 if (v->period < v->active_period) {
-                    v->active_period -= instr->portamento_step;
-                    if (v->active_period < v->period)
-                        v->active_period = v->period;
+                    int32_t period = (int32_t)v->active_period - (int32_t)instr->portamento_step;
+                    if (period < (int32_t)v->period)
+                        period = v->period;
+                    v->active_period = (uint16_t)period;
                 } else {
-                    v->active_period += instr->portamento_step;
-                    if (v->active_period > v->period)
-                        v->active_period = v->period;
+                    int32_t period = (int32_t)v->active_period + (int32_t)instr->portamento_step;
+                    if (period > (int32_t)v->period)
+                        period = v->period;
+                    v->active_period = (uint16_t)period;
                 }
             }
         }
@@ -607,9 +616,11 @@ static void sf_modulator(SfModule* m, SfVoiceInfo* v, SfChannel* ch, SfInstrumen
                 else {
                     v->envelope_state = SF_ENV_RELEASE;
                     v->envelope_counter = 0;
-                    if ((flags & SF_FLAG_ONE_SHOT) && instr->dasr_sustain_offset != 0) {
-                        // SetSample for DASR release
-                        // channel.SetSample(sustainOff*2, (releaseOff - sustainOff)*2)
+                    if ((flags & SF_FLAG_ONE_SHOT) && instr->dasr_sustain_offset != 0 && ch->sample_data != nullptr) {
+                        const uint32_t instr_limit = instr->sample_length * 2U;
+                        const uint32_t limit = sf_min_u32(ch->sample_data_size, instr_limit);
+                        const uint32_t rel_start = sf_min_u32(instr->dasr_release_offset * 2U, limit);
+                        sf_ch_queue_release(ch, rel_start, limit > rel_start ? limit - rel_start : 0);
                         v->note_start_flag = 2;
                     }
                 }
@@ -800,10 +811,6 @@ static void sf_next_note(SfModule* m, SfVoiceInfo* v, SfChannel* ch, SfInstrumen
                     sf_ch_mute(ch);
                     v->voice_enabled = false;
                     m->ended_channels |= (1 << v->channel_number);
-
-                    if (!m->fade_out_flag)
-                        m->has_ended = true;
-
                     opcode = 0;
                     break;
 
@@ -975,8 +982,19 @@ static void sf_play_tick(SfModule* m) {
     }
 
     if (m->ended_channels == 0xF && !m->has_ended) {
-        m->loop_count++;
-        m->ended_channels = 0;
+        bool any_enabled = false;
+        for (int i = 0; i < 4; i++) {
+            if (m->voices[i].voice_enabled) {
+                any_enabled = true;
+                break;
+            }
+        }
+        if (any_enabled) {
+            m->loop_count++;
+            m->ended_channels = 0;
+        } else if (!m->fade_out_flag) {
+            m->has_ended = true;
+        }
     }
 }
 
@@ -1128,10 +1146,13 @@ static void sf_find_samples_in_list(SfModule* m, SfScan* scan, uint32_t offset) 
             }
 
             case SF_OP_DEFINE_INSTR: {
-                offset++; // instrument number
+                const uint8_t number = sf_opcode_at(m, offset++);
                 uint16_t ilen = sf_fetch_word_at(m, &offset);
 
-                if (m->num_original_instruments < SF_MAX_INSTRUMENTS) {
+                // a definition several song lists reach is one instrument
+                if (m->num_original_instruments < SF_MAX_INSTRUMENTS
+                    && sf_find_original_instrument_index(m, offset) < 0) {
+                    m->original_instrument_numbers[m->num_original_instruments] = number;
                     m->original_instrument_offsets[m->num_original_instruments] = offset;
                     sf_parse_instrument_at(m, offset);
                     m->num_original_instruments++;
@@ -1246,43 +1267,161 @@ static void sf_initialize_sound(SfModule* m, int sub_song) {
 // Load
 
 // The module header: total length, 16 sub-song channel masks, then 4 absolute opcode offsets per used sub-song.
-// The opcode offsets of every enabled channel must point into the module.
+// The opcode offsets of every enabled channel must point into the module, and the opcode stream found there must
+// decode as Sound Factory opcodes. The stated length must match the file (a module is written out whole, with at
+// most a few bytes of padding), so a file that merely starts with small numbers is not taken for a module.
 #define SF_HEADER_SIZE 276
+#define SF_MAX_TRAILING_BYTES 16
+#define SF_PROBE_OPCODES 64
+
+static uint32_t sf_read_u32_be(const uint8_t* p) {
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+}
+
+// Operand bytes that always follow an opcode byte, or -1 when the byte is not an opcode. For opcodes with an on/off
+// flag operand, `flag_offset` is its offset within the fixed operands and `flag_extra` is the number of extra bytes
+// that follow when the flag is non-zero.
+static int sf_operand_size(uint8_t op, int* flag_offset, int* flag_extra) {
+    *flag_offset = 0;
+    *flag_extra = 0;
+    if ((op & 0x80) == 0) {
+        return 2; // note: 16 bit duration
+    }
+    switch (op) {
+        case SF_OP_PAUSE:
+        case SF_OP_STOP_AND_PAUSE:
+            return 2;
+        case SF_OP_SET_VOLUME:
+        case SF_OP_SET_FINE_TUNE:
+        case SF_OP_USE_INSTRUMENT:
+        case SF_OP_FOR:
+        case SF_OP_FADE_OUT:
+        case SF_OP_FADE_IN:
+        case SF_OP_LED:
+        case SF_OP_WAIT_FOR_REQ:
+        case SF_OP_SET_TRANSPOSE:
+            return 1;
+        case SF_OP_NEXT:
+        case SF_OP_NOP:
+        case SF_OP_REQUEST:
+        case SF_OP_ONE_SHOT:
+        case SF_OP_LOOPING:
+            return 0;
+        case SF_OP_SET_ADSR:
+            *flag_offset = 3;
+            *flag_extra = 1;
+            return 4; // the fourth operand is the release flag, one more byte follows when set
+        case SF_OP_VIBRATO:
+        case SF_OP_PHASING:
+            *flag_extra = 4;
+            return 1;
+        case SF_OP_ARPEGGIO:
+            *flag_extra = 1;
+            return 1;
+        case SF_OP_PORTAMENTO:
+        case SF_OP_TREMOLO:
+        case SF_OP_FILTER:
+            *flag_extra = 3;
+            return 1;
+        default:
+            return -1;
+    }
+}
+
+// Walk the opcodes from `start` up to the first opcode that leaves straight-line flow. Every byte must be a known
+// opcode and every operand must lie inside the module.
+static bool sf_check_opcode_stream(const uint8_t* data, uint32_t mod_length, uint32_t start) {
+    uint32_t pos = start;
+    for (int n = 0; n < SF_PROBE_OPCODES; n++) {
+        if (pos >= mod_length) {
+            return false;
+        }
+        const uint8_t op = data[pos++];
+        if (op == SF_OP_RETURN || op == SF_OP_LOOP || op == SF_OP_END) {
+            return true;
+        }
+        if (op == SF_OP_GOSUB || op == SF_OP_GOTO) {
+            // 32 bit relative offset, relative to the position after it
+            if (mod_length - pos < 4) {
+                return false;
+            }
+            const uint32_t rel = sf_read_u32_be(data + pos);
+            const uint32_t target = (pos + 4) + rel;
+            return target >= SF_HEADER_SIZE && target < mod_length;
+        }
+        if (op == SF_OP_DEFINE_INSTR) {
+            // instrument number, then its length in words; the instrument data lies inside the module
+            if (mod_length - pos < 3) {
+                return false;
+            }
+            const uint32_t words = ((uint32_t)data[pos + 1] << 8) | data[pos + 2];
+            if (words < 2) {
+                return false;
+            }
+            return words * 2U - 4U <= mod_length - (pos + 3);
+        }
+        int flag_offset;
+        int flag_extra;
+        const int operands = sf_operand_size(op, &flag_offset, &flag_extra);
+        if (operands < 0 || mod_length - pos < (uint32_t)operands) {
+            return false;
+        }
+        uint32_t total = (uint32_t)operands;
+        if (flag_extra > 0 && data[pos + (uint32_t)flag_offset] != 0) {
+            total += (uint32_t)flag_extra;
+        }
+        if (mod_length - pos < total) {
+            return false;
+        }
+        pos += total;
+    }
+    return true;
+}
 
 static bool sf_check_header(const uint8_t* data, size_t size, int* song_count_out) {
-    if (!data || size < SF_HEADER_SIZE)
+    if (!data || size < SF_HEADER_SIZE) {
         return false;
+    }
 
-    const uint32_t mod_length = ((uint32_t)data[0] << 24) | (data[1] << 16) | (data[2] << 8) | data[3];
-    if (mod_length < SF_HEADER_SIZE || mod_length > size)
+    const uint32_t mod_length = sf_read_u32_be(data);
+    if (mod_length < SF_HEADER_SIZE || mod_length > size || size - mod_length > SF_MAX_TRAILING_BYTES) {
         return false;
+    }
 
     int song_count = 0;
     for (int i = 0; i < 16; i++) {
-        if (data[4 + i] > 15)
+        if (data[4 + i] > 15) {
             return false;
-        if (data[4 + i] != 0)
+        }
+        if (data[4 + i] != 0) {
             song_count++;
+        }
     }
-    if (song_count == 0)
+    if (song_count == 0) {
         return false;
+    }
 
     uint32_t pos = 20;
     for (int si = 0, slot = 0; si < song_count; slot++) {
         const uint8_t channels = data[4 + slot];
-        if (channels == 0)
+        if (channels == 0) {
             continue;
+        }
         for (int j = 0; j < 4; j++, pos += 4) {
-            const uint32_t off
-                = ((uint32_t)data[pos] << 24) | (data[pos + 1] << 16) | (data[pos + 2] << 8) | data[pos + 3];
-            if ((channels >> j & 1) && (off < SF_HEADER_SIZE || off >= mod_length))
+            const uint32_t off = sf_read_u32_be(data + pos);
+            if (!(channels >> j & 1)) {
+                continue;
+            }
+            if (off < SF_HEADER_SIZE || off >= mod_length || !sf_check_opcode_stream(data, mod_length, off)) {
                 return false;
+            }
         }
         si++;
     }
 
-    if (song_count_out)
+    if (song_count_out) {
         *song_count_out = song_count;
+    }
     return true;
 }
 
@@ -1355,10 +1494,22 @@ static void sf_sync_voice(SfModule* m, int channel) {
         c->note = m->voices[channel].note;
         c->instrument = m->voices[channel].current_instrument;
         nuade_voice_play(m->nuade_voices, index, &sample, c->sample_offset);
+    } else if (c->queue_pending) {
+        if (c->queue_length > 0) {
+            const NuadeSample tail = { .data = c->sample_data + c->queue_offset,
+                                       .format = NuadeSampleFormat_S8,
+                                       .length = c->queue_length,
+                                       .loop_start = 0,
+                                       .loop_length = 0 };
+            nuade_voice_queue(m->nuade_voices, index, &tail);
+        } else {
+            nuade_voice_stop(m->nuade_voices, index);
+        }
     }
     c->play_pending = false;
+    c->queue_pending = false;
 
-    const bool silent = c->muted || c->period == 0;
+    const bool silent = c->period == 0;
     nuade_voice_set_pitch(m->nuade_voices, index, silent ? 0.0 : nuade_paula_period_hz(c->period));
     nuade_voice_set_volume(m->nuade_voices, index, silent ? 0.0f : (float)c->volume / 64.0f);
     nuade_voice_set_pan(m->nuade_voices, index, sf_channel_pan(channel));
@@ -1452,17 +1603,37 @@ int sf_channel_count(const SfModule* module) {
     return 4;
 }
 
-void sf_set_channel_mask(SfModule* module, uint32_t mask) {
-    if (!module)
-        return;
-    for (int i = 0; i < 4; i++)
-        module->channels[i].muted = ((mask >> i) & 1) == 0;
-}
-
 // Edit API
 
 int sf_get_instrument_count(const SfModule* module) {
     return module ? module->num_original_instruments : 0;
+}
+
+bool sf_instrument_pcm(const SfModule* module, int n, uint32_t* number, const int8_t** data, uint32_t* frames,
+                       uint32_t* loop_start, uint32_t* loop_frames) {
+    if (!module || n < 0 || n >= module->num_original_instruments)
+        return false;
+    const SfInstrument* in = &module->original_instruments[n];
+    const uint32_t length = in->sample_length * 2U;
+    if (in->sample_data == nullptr || length == 0)
+        return false;
+    *number = module->original_instrument_numbers[n];
+    *data = in->sample_data;
+    *frames = length;
+    *loop_start = 0;
+    *loop_frames = 0;
+    // the same ranges the note start hands to the channel (see sf_new_note)
+    if (in->dasr_sustain_offset != 0) {
+        const uint32_t start = sf_min_u32(in->dasr_sustain_offset * 2U, length);
+        const uint32_t end = sf_min_u32(in->dasr_release_offset * 2U, length);
+        if (end > start) {
+            *loop_start = start;
+            *loop_frames = end - start;
+        }
+    } else if (!(in->effect_byte & SF_FLAG_ONE_SHOT)) {
+        *loop_frames = length;
+    }
+    return true;
 }
 
 float sf_get_instrument_param(const SfModule* module, int inst, const char* param) {

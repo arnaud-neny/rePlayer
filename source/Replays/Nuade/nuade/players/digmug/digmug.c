@@ -3,6 +3,7 @@
 // Digital Mugician / Digital Mugician 2 replayer
 #include <nuade/players/digmug.h>
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -369,6 +370,248 @@ static void do_inst_effect_colgate(int8_t* waveform_data, DmInstrument* instr) {
     }
 }
 
+// HQ mode floating-point wavetable DSP (-128..127 scale to match int8_t without 8-bit truncation).
+
+static float dm_wrap_i8_f(float x) {
+    return x - 256.0f * floorf((x + 128.0f) * (1.0f / 256.0f));
+}
+
+static int16_t dm_f_to_s16(float x) {
+    const float scaled = x * 256.0f;
+    if (scaled >= 32767.0f)
+        return 32767;
+    if (scaled <= -32768.0f)
+        return -32768;
+    return (int16_t)lrintf(scaled);
+}
+
+static int8_t dm_f_to_i8(float x) {
+    const long v = lrintf(x);
+    if (v > 127)
+        return 127;
+    if (v < -128)
+        return -128;
+    return (int8_t)v;
+}
+
+static void waveform_i8_to_f(const int8_t* src, float* dst) {
+    for (int i = 0; i < DM_WAVEFORM_SIZE; i++)
+        dst[i] = (float)src[i];
+}
+
+static void waveform_f_to_s16(const float* src, int16_t* dst) {
+    for (int i = 0; i < DM_WAVEFORM_SIZE; i++)
+        dst[i] = dm_f_to_s16(src[i]);
+}
+
+static void waveform_f_to_i8(const float* src, int8_t* dst) {
+    for (int i = 0; i < DM_WAVEFORM_SIZE; i++)
+        dst[i] = dm_f_to_i8(src[i]);
+}
+
+static void do_inst_effect_filter_f(float* waveform_data) {
+    for (int i = 0; i < 127; i++)
+        waveform_data[i] = (waveform_data[i] + waveform_data[i + 1]) * 0.5f;
+}
+
+static void do_inst_effect_mixing_f(float* waveform_data, DmInstrument* instr, float** waveforms) {
+    const float* source1_data = waveforms[instr->source_wave1];
+    const float* source2_data = waveforms[instr->source_wave2];
+
+    int index = instr->effect_index & 0x7f;
+
+    instr->effect_index++;
+    instr->effect_index &= 0x7f;
+
+    for (int i = 0; i < (int)instr->loop_length; i++) {
+        waveform_data[i] = (source1_data[i] + source2_data[index]) * 0.5f;
+        index = (index + 1) & 0x7f;
+    }
+}
+
+static void do_inst_effect_scr_left_f(float* waveform_data) {
+    const float first = waveform_data[0];
+
+    for (int i = 0; i < 127; i++)
+        waveform_data[i] = waveform_data[i + 1];
+
+    waveform_data[127] = first;
+}
+
+static void do_inst_effect_scr_right_f(float* waveform_data) {
+    const float last = waveform_data[127];
+
+    for (int i = 126; i >= 0; i--)
+        waveform_data[i + 1] = waveform_data[i];
+
+    waveform_data[0] = last;
+}
+
+static void do_inst_effect_upsampling_f(float* waveform_data) {
+    int source_index = 0;
+    int dest_index = 0;
+
+    for (int i = 0; i < 64; i++) {
+        waveform_data[dest_index++] = waveform_data[source_index];
+        source_index += 2;
+    }
+
+    source_index = 0;
+
+    for (int i = 0; i < 64; i++)
+        waveform_data[dest_index++] = waveform_data[source_index++];
+}
+
+static void do_inst_effect_downsampling_f(float* waveform_data) {
+    int source_index = 64;
+    int dest_index = 128;
+
+    for (int i = 0; i < 64; i++) {
+        waveform_data[--dest_index] = waveform_data[--source_index];
+        waveform_data[--dest_index] = waveform_data[source_index];
+    }
+}
+
+static void do_inst_effect_negate_f(float* waveform_data, DmInstrument* instr) {
+    const int index = instr->effect_index & 0x7f;
+    waveform_data[index] = -waveform_data[index];
+
+    instr->effect_index++;
+    if (instr->effect_index >= instr->loop_length)
+        instr->effect_index = 0;
+}
+
+static void do_inst_effect_mad_mix1_f(float* waveform_data, DmInstrument* instr, float** waveforms) {
+    instr->effect_index++;
+    instr->effect_index &= 0x7f;
+
+    const float* source2_data = waveforms[instr->source_wave2];
+    const float increment = source2_data[instr->effect_index];
+    float add = 3.0f;
+
+    for (int i = 0; i < (int)instr->loop_length; i++) {
+        waveform_data[i] = dm_wrap_i8_f(waveform_data[i] + add);
+        add = dm_wrap_i8_f(add + increment);
+    }
+}
+
+static void do_inst_effect_addition_f(float* waveform_data, DmInstrument* instr, float** waveforms) {
+    const float* source2_data = waveforms[instr->source_wave2];
+
+    for (int i = 0; i < (int)instr->loop_length; i++)
+        waveform_data[i] = dm_wrap_i8_f(source2_data[i] + waveform_data[i]);
+}
+
+static void do_inst_effect_filter2_f(float* waveform_data) {
+    for (int i = 0; i < 126; i++)
+        waveform_data[i + 1] = (waveform_data[i] * 3.0f + waveform_data[i + 2]) * 0.25f;
+}
+
+static void do_inst_effect_morph_hq(float* waveform_data, DmInstrument* instr, float** waveforms, int half_period) {
+    const float* source1_data = waveforms[instr->source_wave1];
+    const float* source2_data = waveforms[instr->source_wave2];
+    const int period = half_period * 2;
+    const int mask = period - 1;
+
+    instr->effect_index++;
+    instr->effect_index &= mask;
+
+    const int mul1 = instr->effect_index < half_period ? instr->effect_index : (mask - instr->effect_index);
+    const int mul2 = (mul1 ^ 0xff) & (half_period - 1);
+    const float scale = 1.0f / (float)half_period;
+    const float f1 = (float)mul1 * scale;
+    const float f2 = (float)mul2 * scale;
+    for (int i = 0; i < (int)instr->loop_length; i++)
+        waveform_data[i] = source1_data[i] * f1 + source2_data[i] * f2;
+}
+
+static void do_inst_effect_filter3_f(float* waveform_data) {
+    for (int i = 0; i < 126; i++)
+        waveform_data[i + 1] = (waveform_data[i] + waveform_data[i + 2]) * 0.5f;
+}
+
+static void do_inst_effect_polygate_f(float* waveform_data, DmInstrument* instr) {
+    int index = instr->effect_index & 0x7f;
+    waveform_data[index] = -waveform_data[index];
+
+    index = (index + instr->source_wave2) & (instr->loop_length - 1) & 0x7f;
+    waveform_data[index] = -waveform_data[index];
+
+    instr->effect_index++;
+    if (instr->effect_index >= instr->loop_length)
+        instr->effect_index = 0;
+}
+
+static void do_inst_effect_colgate_f(float* waveform_data, DmInstrument* instr) {
+    do_inst_effect_filter_f(waveform_data);
+
+    instr->effect_index++;
+    if (instr->effect_index == instr->source_wave2) {
+        instr->effect_index = 0;
+        do_inst_effect_upsampling_f(waveform_data);
+    }
+}
+
+#define FREE_WAVEFORMS(arr, count)                       \
+    do {                                                 \
+        if (arr) {                                       \
+            const uint32_t _dm_free_n = (count);         \
+            for (uint32_t _dm_fi = 0; _dm_fi < _dm_free_n; _dm_fi++) \
+                free((arr)[_dm_fi]);                     \
+            free(arr);                                   \
+            (arr) = nullptr;                             \
+        }                                                \
+    } while (0)
+
+#define ALLOC_WAVEFORMS(dst, elem_type, count)                                      \
+    do {                                                                            \
+        const uint32_t _dm_alloc_n = (count);                                       \
+        elem_type** _dm_arr = (elem_type**)calloc(_dm_alloc_n, sizeof(elem_type*)); \
+        if (_dm_arr) {                                                              \
+            for (uint32_t _dm_ai = 0; _dm_ai < _dm_alloc_n; _dm_ai++) {             \
+                _dm_arr[_dm_ai] = (elem_type*)calloc(DM_WAVEFORM_SIZE, sizeof(elem_type)); \
+                if (!_dm_arr[_dm_ai]) {                                             \
+                    FREE_WAVEFORMS(_dm_arr, _dm_ai);                                \
+                    break;                                                          \
+                }                                                                   \
+            }                                                                       \
+        }                                                                           \
+        (dst) = _dm_arr;                                                            \
+    } while (0)
+
+static bool init_hq_waveforms(DmModule* m) {
+    if (m->number_of_waveforms == 0)
+        return true;
+
+    if (!m->play_waveforms_f) {
+        ALLOC_WAVEFORMS(m->play_waveforms_f, float, m->number_of_waveforms);
+        if (!m->play_waveforms_f)
+            return false;
+    }
+    if (!m->play_waveforms_s16) {
+        ALLOC_WAVEFORMS(m->play_waveforms_s16, int16_t, m->number_of_waveforms);
+        if (!m->play_waveforms_s16)
+            return false;
+    }
+    return true;
+}
+
+static void sync_hq_waveforms_from_i8(DmModule* m, int8_t** src) {
+    if (!src || !m->play_waveforms_f || !m->play_waveforms_s16)
+        return;
+    for (uint32_t i = 0; i < m->number_of_waveforms; i++) {
+        waveform_i8_to_f(src[i], m->play_waveforms_f[i]);
+        waveform_f_to_s16(m->play_waveforms_f[i], m->play_waveforms_s16[i]);
+    }
+}
+
+static void sync_i8_waveforms_from_hq(DmModule* m) {
+    if (!m->play_waveforms || !m->play_waveforms_f)
+        return;
+    for (uint32_t i = 0; i < m->number_of_waveforms; i++)
+        waveform_f_to_i8(m->play_waveforms_f[i], m->play_waveforms[i]);
+}
+
 // Paula register writes of a channel
 
 // Start a new sample: DMA restarts from the first frame
@@ -429,7 +672,7 @@ static void initialize_sound(DmModule* m, int song_number) {
     int real_sub_song = m->sub_song_mapping[song_number];
     m->current_sub_song = &m->sub_songs[real_sub_song];
 
-    m->speed = m->current_sub_song->song_speed;
+    m->speed = m->current_sub_song->song_speed != 0 ? m->current_sub_song->song_speed : 1;
     m->current_speed
         = (uint16_t)(((m->current_sub_song->song_speed & 0x0f) << 4) | (m->current_sub_song->song_speed & 0x0f));
     m->new_pattern = true;
@@ -468,6 +711,7 @@ static void initialize_sound(DmModule* m, int song_number) {
     for (int i = 0; i < m->number_of_channels; i++) {
         memset(&m->channels[i], 0, sizeof(DmChannel));
         m->channels[i].volume = 0;
+        m->channels[i].waveform_index = -1;
     }
 }
 
@@ -506,7 +750,7 @@ static void play_note(DmModule* m, int channel_number) {
             vi->last_effect_param = row->effect_param;
 
             if (vi->last_instrument < m->number_of_instruments) {
-                DmInstrument* instr = &m->instruments[vi->last_instrument];
+                DmInstrument* instr = &m->play_instruments[vi->last_instrument];
                 vi->fine_tune = instr->finetune;
 
                 if (vi->last_effect == DM_EFFECT_NO_WANDER) {
@@ -528,6 +772,7 @@ static void play_note(DmModule* m, int channel_number) {
                     if (waveform >= 32) {
                         DmSample* sample = &m->samples[waveform - 32];
 
+                        ch->waveform_index = -1;
                         channel_play_sample(ch, sample->sample_data, sample->start_offset,
                                             sample->end_offset - sample->start_offset);
 
@@ -535,8 +780,9 @@ static void play_note(DmModule* m, int channel_number) {
                             channel_set_loop_no_data(ch, (uint32_t)sample->loop_start,
                                                      sample->end_offset - (uint32_t)sample->loop_start);
                     } else {
-                        int8_t* waveform_data = m->waveforms[waveform];
+                        int8_t* waveform_data = m->play_waveforms[waveform];
 
+                        ch->waveform_index = (int8_t)waveform;
                         if (vi->last_effect != DM_EFFECT_NO_DMA)
                             channel_play_sample(ch, waveform_data, 0, instr->loop_length);
                         else {
@@ -550,8 +796,14 @@ static void play_note(DmModule* m, int channel_number) {
                             if ((instr->effect != DM_INST_EFFECT_NONE)
                                 && (vi->last_effect != DM_EFFECT_NO_INSTRUMENT_EFFECT)
                                 && (vi->last_effect != DM_EFFECT_NO_INSTRUMENT_EFFECT_AND_VOLUME)) {
-                                int8_t* source = m->waveforms[instr->source_wave1];
-                                memmove(waveform_data, source, 128); // the source may be the waveform itself
+                                if (m->hq_mode && m->play_waveforms_f && m->play_waveforms_s16) {
+                                    memmove(m->play_waveforms_f[waveform], m->play_waveforms_f[instr->source_wave1],
+                                            DM_WAVEFORM_SIZE * sizeof(float));
+                                    waveform_f_to_s16(m->play_waveforms_f[waveform], m->play_waveforms_s16[waveform]);
+                                } else {
+                                    int8_t* source = m->play_waveforms[instr->source_wave1];
+                                    memmove(waveform_data, source, DM_WAVEFORM_SIZE);
+                                }
 
                                 instr->effect_index = 0;
                                 vi->instrument_effect_speed = instr->effect_speed;
@@ -631,7 +883,7 @@ static void do_effects(DmModule* m, int channel_number) {
         m->amiga_filter = !m->amiga_filter;
 
     if (vi->last_instrument < m->number_of_instruments) {
-        DmInstrument* instr = &m->instruments[vi->last_instrument];
+        DmInstrument* instr = &m->play_instruments[vi->last_instrument];
 
         if ((instr->effect != DM_INST_EFFECT_NONE) && (instr->waveform_number < 32)) {
             uint8_t instr_num = (uint8_t)(vi->last_instrument + 1);
@@ -643,56 +895,111 @@ static void do_effects(DmModule* m, int channel_number) {
                 if (vi->instrument_effect_speed == 0) {
                     vi->instrument_effect_speed = instr->effect_speed;
 
-                    int8_t* waveform_data = m->waveforms[instr->waveform_number];
+                    if (m->hq_mode && m->play_waveforms_f && m->play_waveforms_s16) {
+                        float* waveform_data = m->play_waveforms_f[instr->waveform_number];
 
-                    switch (instr->effect) {
-                        case DM_INST_EFFECT_FILTER:
-                            do_inst_effect_filter(waveform_data);
-                            break;
-                        case DM_INST_EFFECT_MIXING:
-                            do_inst_effect_mixing(waveform_data, instr, m->waveforms);
-                            break;
-                        case DM_INST_EFFECT_SCR_LEFT:
-                            do_inst_effect_scr_left(waveform_data);
-                            break;
-                        case DM_INST_EFFECT_SCR_RIGHT:
-                            do_inst_effect_scr_right(waveform_data);
-                            break;
-                        case DM_INST_EFFECT_UPSAMPLE:
-                            do_inst_effect_upsampling(waveform_data);
-                            break;
-                        case DM_INST_EFFECT_DOWNSAMPLE:
-                            do_inst_effect_downsampling(waveform_data);
-                            break;
-                        case DM_INST_EFFECT_NEGATE:
-                            do_inst_effect_negate(waveform_data, instr);
-                            break;
-                        case DM_INST_EFFECT_MAD_MIX1:
-                            do_inst_effect_mad_mix1(waveform_data, instr, m->waveforms);
-                            break;
-                        case DM_INST_EFFECT_ADDITION:
-                            do_inst_effect_addition(waveform_data, instr, m->waveforms);
-                            break;
-                        case DM_INST_EFFECT_FILTER2:
-                            do_inst_effect_filter2(waveform_data);
-                            break;
-                        case DM_INST_EFFECT_MORPHING:
-                            do_inst_effect_morphing(waveform_data, instr, m->waveforms);
-                            break;
-                        case DM_INST_EFFECT_MORPH_F:
-                            do_inst_effect_morph_f(waveform_data, instr, m->waveforms);
-                            break;
-                        case DM_INST_EFFECT_FILTER3:
-                            do_inst_effect_filter3(waveform_data);
-                            break;
-                        case DM_INST_EFFECT_POLYGATE:
-                            do_inst_effect_polygate(waveform_data, instr);
-                            break;
-                        case DM_INST_EFFECT_COLGATE:
-                            do_inst_effect_colgate(waveform_data, instr);
-                            break;
-                        default:
-                            break;
+                        switch (instr->effect) {
+                            case DM_INST_EFFECT_FILTER:
+                                do_inst_effect_filter_f(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_MIXING:
+                                do_inst_effect_mixing_f(waveform_data, instr, m->play_waveforms_f);
+                                break;
+                            case DM_INST_EFFECT_SCR_LEFT:
+                                do_inst_effect_scr_left_f(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_SCR_RIGHT:
+                                do_inst_effect_scr_right_f(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_UPSAMPLE:
+                                do_inst_effect_upsampling_f(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_DOWNSAMPLE:
+                                do_inst_effect_downsampling_f(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_NEGATE:
+                                do_inst_effect_negate_f(waveform_data, instr);
+                                break;
+                            case DM_INST_EFFECT_MAD_MIX1:
+                                do_inst_effect_mad_mix1_f(waveform_data, instr, m->play_waveforms_f);
+                                break;
+                            case DM_INST_EFFECT_ADDITION:
+                                do_inst_effect_addition_f(waveform_data, instr, m->play_waveforms_f);
+                                break;
+                            case DM_INST_EFFECT_FILTER2:
+                                do_inst_effect_filter2_f(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_MORPHING:
+                                do_inst_effect_morph_hq(waveform_data, instr, m->play_waveforms_f, 64);
+                                break;
+                            case DM_INST_EFFECT_MORPH_F:
+                                do_inst_effect_morph_hq(waveform_data, instr, m->play_waveforms_f, 16);
+                                break;
+                            case DM_INST_EFFECT_FILTER3:
+                                do_inst_effect_filter3_f(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_POLYGATE:
+                                do_inst_effect_polygate_f(waveform_data, instr);
+                                break;
+                            case DM_INST_EFFECT_COLGATE:
+                                do_inst_effect_colgate_f(waveform_data, instr);
+                                break;
+                            default:
+                                break;
+                        }
+                        waveform_f_to_s16(waveform_data, m->play_waveforms_s16[instr->waveform_number]);
+                    } else {
+                        int8_t* waveform_data = m->play_waveforms[instr->waveform_number];
+
+                        switch (instr->effect) {
+                            case DM_INST_EFFECT_FILTER:
+                                do_inst_effect_filter(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_MIXING:
+                                do_inst_effect_mixing(waveform_data, instr, m->play_waveforms);
+                                break;
+                            case DM_INST_EFFECT_SCR_LEFT:
+                                do_inst_effect_scr_left(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_SCR_RIGHT:
+                                do_inst_effect_scr_right(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_UPSAMPLE:
+                                do_inst_effect_upsampling(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_DOWNSAMPLE:
+                                do_inst_effect_downsampling(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_NEGATE:
+                                do_inst_effect_negate(waveform_data, instr);
+                                break;
+                            case DM_INST_EFFECT_MAD_MIX1:
+                                do_inst_effect_mad_mix1(waveform_data, instr, m->play_waveforms);
+                                break;
+                            case DM_INST_EFFECT_ADDITION:
+                                do_inst_effect_addition(waveform_data, instr, m->play_waveforms);
+                                break;
+                            case DM_INST_EFFECT_FILTER2:
+                                do_inst_effect_filter2(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_MORPHING:
+                                do_inst_effect_morphing(waveform_data, instr, m->play_waveforms);
+                                break;
+                            case DM_INST_EFFECT_MORPH_F:
+                                do_inst_effect_morph_f(waveform_data, instr, m->play_waveforms);
+                                break;
+                            case DM_INST_EFFECT_FILTER3:
+                                do_inst_effect_filter3(waveform_data);
+                                break;
+                            case DM_INST_EFFECT_POLYGATE:
+                                do_inst_effect_polygate(waveform_data, instr);
+                                break;
+                            case DM_INST_EFFECT_COLGATE:
+                                do_inst_effect_colgate(waveform_data, instr);
+                                break;
+                            default:
+                                break;
+                        }
                     }
                 } else {
                     vi->instrument_effect_speed--;
@@ -713,7 +1020,9 @@ static void do_effects(DmModule* m, int channel_number) {
                 else {
                     // C# code: int volume = -(sbyte)(waveforms[instr.Volume][voiceInfo.VolumeIndex] + 0x81);
                     // volume = (volume & 0xff) / 4;
-                    int8_t raw = m->waveforms[instr->volume][vi->volume_index];
+                    int8_t raw = (m->hq_mode && m->play_waveforms_f)
+                                     ? dm_f_to_i8(m->play_waveforms_f[instr->volume][vi->volume_index])
+                                     : m->play_waveforms[instr->volume][vi->volume_index];
                     int volume = -((int8_t)((uint8_t)raw + 0x81));
                     volume = (volume & 0xff) / 4;
 
@@ -758,7 +1067,9 @@ static void do_effects(DmModule* m, int channel_number) {
 
         if (instr->pitch != 0) {
             if (vi->instrument_delay == 0) {
-                int8_t pitch_waveform_data = m->waveforms[instr->pitch][vi->pitch_index & 0x7f];
+                int8_t pitch_waveform_data = (m->hq_mode && m->play_waveforms_f)
+                                                 ? dm_f_to_i8(m->play_waveforms_f[instr->pitch][vi->pitch_index & 0x7f])
+                                                 : m->play_waveforms[instr->pitch][vi->pitch_index & 0x7f];
 
                 vi->pitch_index++;
                 vi->pitch_index &= 0x7f;
@@ -798,9 +1109,12 @@ static void play_it(DmModule* m) {
     m->new_pattern = false;
     m->new_row = false;
 
-    m->speed--;
+    if (m->speed > 0)
+        m->speed--;
     if (m->speed == 0) {
         m->speed = (uint16_t)((m->current_speed) & 0x0f);
+        if (m->speed == 0)
+            m->speed = 1;
         change_speed(m, (uint16_t)(((m->current_speed & 0x0f) << 4) | ((m->current_speed & 0xf0) >> 4)));
 
         m->new_row = true;
@@ -1064,10 +1378,13 @@ static bool load_module(DmModule* m, const uint8_t* data, size_t size) {
             continue;
         }
 
-        const uint32_t length = sample->end_offset - sample->start_offset;
-        const uint64_t read_pos = (uint64_t)sample_start_offset + sample->start_offset;
-        if (read_pos > size || length > size - read_pos)
+        // Paula ignores bit 0 of AUDxLC: align both sample start and loop start to even chip-RAM addresses.
+        const uint64_t raw_read_pos = (uint64_t)sample_start_offset + sample->start_offset;
+        const uint64_t read_pos = raw_read_pos & ~(uint64_t)1;
+        const uint64_t length64 = (uint64_t)(sample->end_offset - sample->start_offset) + (raw_read_pos - read_pos);
+        if (read_pos > size || length64 > size - read_pos || length64 > UINT32_MAX)
             return false;
+        const uint32_t length = (uint32_t)length64;
 
         sample->sample_data = (int8_t*)calloc(length, sizeof(int8_t));
         if (!sample->sample_data)
@@ -1075,7 +1392,8 @@ static bool load_module(DmModule* m, const uint8_t* data, size_t size) {
 
         memcpy(sample->sample_data, data + read_pos, length);
 
-        const int64_t loop_start = (int64_t)sample->loop_start - (int64_t)sample->start_offset;
+        const uint64_t raw_loop_pos = (uint64_t)sample_start_offset + sample->loop_start;
+        const int64_t loop_start = (int64_t)(raw_loop_pos & ~(uint64_t)1) - (int64_t)read_pos;
         sample->loop_start
             = (sample->loop_start != 0 && loop_start >= 0 && loop_start <= (int64_t)length) ? (int32_t)loop_start : -1;
 
@@ -1164,6 +1482,9 @@ static bool init_player(DmModule* m) {
             m->sub_song_mapping[idx++] = i;
     }
 
+    if (m->sub_song_count > 0)
+        m->current_sub_song = &m->sub_songs[m->sub_song_mapping[0]];
+
     return true;
 }
 
@@ -1176,22 +1497,32 @@ static float channel_pan(const DmModule* m, int channel) {
 }
 
 // Hand the registers the tick wrote to the voice.
-static void sync_voice(DmModule* m, int channel) {
+static void sync_voice(DmModule* m, int channel, bool rebind_format) {
     DmChannel* c = &m->channels[channel];
     const uint32_t index = (uint32_t)channel;
+    const bool use_s16 = m->hq_mode && m->play_waveforms_s16 != nullptr && c->waveform_index >= 0;
+    const bool need_rebind = rebind_format && !c->latch_pending && c->waveform_index >= 0;
 
     if (!c->active || c->sample_data == nullptr) {
         if (nuade_voice_is_playing(m->voices, index))
             nuade_voice_stop(m->voices, index);
-    } else if (c->play_pending || c->latch_pending) {
-        const NuadeSample sample = { .data = c->sample_data,
-                                     .format = NuadeSampleFormat_S8,
-                                     .length = c->sample_length,
-                                     .loop_start = c->loop_start,
-                                     .loop_length = c->loop_length };
+    } else if (c->play_pending || c->latch_pending || need_rebind) {
+        const NuadeSample sample
+            = { .data = use_s16 ? (const void*)m->play_waveforms_s16[c->waveform_index] : (const void*)c->sample_data,
+                .format = use_s16 ? NuadeSampleFormat_S16 : NuadeSampleFormat_S8,
+                .length = c->sample_length,
+                .loop_start = c->loop_start,
+                .loop_length = c->loop_length };
         if (c->play_pending)
             nuade_voice_play(m->voices, index, &sample, c->sample_offset);
-        else if (sample.length != 0) {
+        else if (need_rebind) {
+            if (nuade_voice_is_playing(m->voices, index) && sample.length != 0) {
+                NuadeVoiceState st = { 0 };
+                nuade_voice_get_state(m->voices, index, &st);
+                const uint32_t pos = st.position >= 0.0 ? (uint32_t)st.position % sample.length : 0u;
+                nuade_voice_play(m->voices, index, &sample, pos);
+            }
+        } else if (sample.length != 0) {
             // The hardware keeps DMA on: a channel that is not playing takes the latched address at once.
             if (nuade_voice_is_playing(m->voices, index))
                 nuade_voice_queue(m->voices, index, &sample);
@@ -1202,7 +1533,7 @@ static void sync_voice(DmModule* m, int channel) {
     c->play_pending = false;
     c->latch_pending = false;
 
-    const bool silent = c->muted || c->period == 0;
+    const bool silent = c->period == 0;
     nuade_voice_set_pitch(m->voices, index, silent ? 0.0 : nuade_paula_period_hz(c->period));
     nuade_voice_set_volume(m->voices, index, silent ? 0.0f : (float)c->volume / 64.0f);
     nuade_voice_set_pan(m->voices, index, channel_pan(m, channel));
@@ -1219,8 +1550,10 @@ bool dm_tick(DmModule* module) {
     const uint32_t loops = module->loop_count;
     play_it(module);
 
+    const bool rebind_format = module->mode_dirty;
+    module->mode_dirty = false;
     for (int i = 0; i < module->number_of_channels; i++)
-        sync_voice(module, i);
+        sync_voice(module, i, rebind_format);
     return module->loop_count != loops;
 }
 
@@ -1292,13 +1625,11 @@ void dm_destroy(DmModule* module) {
     if (module->instrument_to_sample_info_mapping)
         free(module->instrument_to_sample_info_mapping);
 
-    if (module->waveforms) {
-        for (uint32_t i = 0; i < module->number_of_waveforms; i++) {
-            if (module->waveforms[i])
-                free(module->waveforms[i]);
-        }
-        free(module->waveforms);
-    }
+    free(module->play_instruments);
+    FREE_WAVEFORMS(module->play_waveforms, module->number_of_waveforms);
+    FREE_WAVEFORMS(module->play_waveforms_f, module->number_of_waveforms);
+    FREE_WAVEFORMS(module->play_waveforms_s16, module->number_of_waveforms);
+    FREE_WAVEFORMS(module->waveforms, module->number_of_waveforms);
 
     if (module->samples) {
         for (uint32_t i = 0; i < module->number_of_samples; i++) {
@@ -1319,12 +1650,62 @@ int dm_subsong_count(const DmModule* module) {
     return module->sub_song_count;
 }
 
+// Playback effects rewrite waveforms and instrument counters; they work on copies of the song's data, made again
+// at every start, so that edits and export only see the song's own data.
+static bool init_playback_copies(DmModule* m) {
+    if (!m->play_instruments && m->number_of_instruments > 0) {
+        m->play_instruments = (DmInstrument*)calloc(m->number_of_instruments, sizeof(DmInstrument));
+        if (!m->play_instruments)
+            return false;
+    }
+    if (!m->play_waveforms && m->number_of_waveforms > 0) {
+        ALLOC_WAVEFORMS(m->play_waveforms, int8_t, m->number_of_waveforms);
+        if (!m->play_waveforms)
+            return false;
+    }
+    if (m->number_of_instruments > 0)
+        memcpy(m->play_instruments, m->instruments, m->number_of_instruments * sizeof(DmInstrument));
+    for (uint32_t i = 0; i < m->number_of_waveforms; i++)
+        memcpy(m->play_waveforms[i], m->waveforms[i], DM_WAVEFORM_SIZE);
+    if (m->hq_mode) {
+        if (!init_hq_waveforms(m))
+            return false;
+        sync_hq_waveforms_from_i8(m, m->play_waveforms);
+    }
+    return true;
+}
+
+bool dm_set_hq_mode(DmModule* module, bool enabled) {
+    if (!module)
+        return false;
+    if (module->hq_mode == enabled)
+        return true;
+    if (enabled) {
+        if (!init_hq_waveforms(module))
+            return false;
+        sync_hq_waveforms_from_i8(module, module->play_waveforms ? module->play_waveforms : module->waveforms);
+    } else {
+        sync_i8_waveforms_from_hq(module);
+    }
+    module->hq_mode = enabled;
+    module->mode_dirty = true;
+    return true;
+}
+
+bool dm_hq_mode(const DmModule* module) {
+    return module ? module->hq_mode : false;
+}
+
 bool dm_start(DmModule* module, int subsong, NuadeVoices* voices) {
     if (!module || !voices || subsong < 0 || subsong >= module->sub_song_count)
         return false;
 
+    if (!init_playback_copies(module))
+        return false;
+
     module->voices = voices;
     module->loop_count = 0;
+    module->mode_dirty = false;
     initialize_sound(module, subsong);
     return true;
 }
@@ -1362,14 +1743,6 @@ int dm_channel_count(const DmModule* module) {
     return module->number_of_channels;
 }
 
-void dm_set_channel_mask(DmModule* module, uint32_t mask) {
-    if (!module)
-        return;
-
-    for (int i = 0; i < module->number_of_channels; i++)
-        module->channels[i].muted = ((mask >> i) & 1) == 0;
-}
-
 const char* dm_title(const DmModule* module) {
     if (!module || !module->current_sub_song)
         return "";
@@ -1386,6 +1759,39 @@ const char* dm_format_name(const DmModule* module) {
 
 int dm_get_instrument_count(const DmModule* module) {
     return module ? (int)module->number_of_instruments : 0;
+}
+
+bool dm_instrument_pcm(const DmModule* module, int inst, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                       uint32_t* loop_length) {
+    if (!module || inst < 0 || inst >= (int)module->number_of_instruments)
+        return false;
+    const DmInstrument* in = &module->instruments[inst];
+    *loop_start = 0;
+    *loop_length = 0;
+    if (in->waveform_number >= 32) {
+        const uint32_t number = (uint32_t)in->waveform_number - 32;
+        if (number >= module->number_of_samples)
+            return false;
+        const DmSample* sample = &module->samples[number];
+        if (sample->sample_data == nullptr || sample->end_offset <= sample->start_offset)
+            return false;
+        *data = sample->sample_data + sample->start_offset;
+        *length = sample->end_offset - sample->start_offset;
+        if (sample->loop_start >= 0 && (uint32_t)sample->loop_start < *length) {
+            *loop_start = (uint32_t)sample->loop_start;
+            *loop_length = *length - (uint32_t)sample->loop_start;
+        }
+        return true;
+    }
+    uint32_t wave = in->waveform_number;
+    if (module->module_type == DM_TYPE_DIGITAL_MUGICIAN && in->effect != DM_INST_EFFECT_NONE)
+        wave = in->source_wave1;
+    if (wave >= module->number_of_waveforms || in->loop_length == 0)
+        return false;
+    *data = module->waveforms[wave];
+    *length = in->loop_length;
+    *loop_length = in->loop_length;
+    return true;
 }
 
 int dm_get_num_tracks(const DmModule* module) {
@@ -1546,8 +1952,12 @@ void dm_set_instrument_param(DmModule* module, int inst, const char* param, floa
     DmInstrument* in = &module->instruments[inst];
     const DmInstrument previous = *in;
     apply_instrument_param(in, param, value);
-    if (!instrument_refs_valid(module, in))
+    if (!instrument_refs_valid(module, in)) {
         *in = previous;
+        return;
+    }
+    if (module->play_instruments)
+        apply_instrument_param(&module->play_instruments[inst], param, value);
 }
 
 size_t dm_export(const DmModule* module, uint8_t* out, size_t max_size) {
@@ -1582,13 +1992,26 @@ DmVoiceState dm_voice_state(const DmModule* module, int channel) {
 
 DmPatternCell dm_pattern_cell(const DmModule* module, int position, int channel, int row) {
     DmPatternCell cell = { 0 };
-    if (module->current_sub_song == nullptr || position < 0 || position >= module->song_length)
+    if (module->current_sub_song == nullptr || module->tracks == nullptr || position < 0
+        || position >= module->song_length || channel < 0 || channel >= dm_channel_count(module) || row < 0
+        || row >= 64) {
         return cell;
+    }
     const DmSequence* sequence;
-    if (module->module_type == DM_TYPE_DIGITAL_MUGICIAN || channel < 3)
+    if (module->module_type == DM_TYPE_DIGITAL_MUGICIAN || channel < 3) {
+        if (module->current_sequence == nullptr || position >= (int)module->current_sequence_len) {
+            return cell;
+        }
         sequence = &module->current_sequence[channel * module->current_sequence_len + position];
-    else
+    } else {
+        if (module->current_sequence2 == nullptr || position >= (int)module->current_sequence2_len) {
+            return cell;
+        }
         sequence = &module->current_sequence2[(channel - 3) * module->current_sequence2_len + position];
+    }
+    if (sequence->track_number >= module->number_of_tracks) {
+        return cell;
+    }
     const DmTrackRow* r = &module->tracks[sequence->track_number].rows[row];
     return (DmPatternCell) {
         .note = r->note, .instrument = r->instrument, .effect = r->effect, .effect_arg = r->effect_param

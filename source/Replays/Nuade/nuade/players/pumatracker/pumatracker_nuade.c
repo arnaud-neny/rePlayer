@@ -86,7 +86,8 @@ static uint32_t pumatracker_voice_info(void* user_data, NuadeVoiceInfo* out, uin
 }
 
 static NuadeTrackerInfoResult pumatracker_tracker_info(void* user_data, const NuadePosition* at) {
-    if ((int)at->order >= puma_position_count((const PumaPlayer*)user_data)) {
+    const int count = puma_position_count((const PumaPlayer*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -115,11 +116,29 @@ static NuadePatternCell pumatracker_cell(const void* ctx, uint32_t order, uint32
 
 static uint32_t pumatracker_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                           int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
-    if ((int)at->order >= puma_position_count((const PumaPlayer*)user_data)) {
+    const int count = puma_position_count((const PumaPlayer*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return 0;
     }
     return nuade_tracker_fill(at, PUMA_VOICES, PUMA_NUADE_ROWS, channel, row_lo, row_hi, out, cap, pumatracker_cell,
                               user_data);
+}
+
+// Only the sample slots of the module: the built-in waveforms belong to the player and are the same in every song.
+static uint32_t pumatracker_sample_count(void* user_data) {
+    (void)user_data;
+    return PUMA_SAMPLE_COUNT;
+}
+
+static bool pumatracker_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    PumaSourcePcm pcm;
+    if (!puma_source_pcm((const PumaPlayer*)user_data, n, &pcm)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = pcm.data, .frames = pcm.frames, .bits = 8, .loop_frames = pcm.loop_frames
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_pumatracker = {
@@ -138,6 +157,8 @@ const NuadePlayer nuade_player_pumatracker = {
     .voice_info = pumatracker_voice_info,
     .tracker_info = pumatracker_tracker_info,
     .tracker_cells = pumatracker_tracker_cells,
+    .sample_count = pumatracker_sample_count,
+    .sample_get = pumatracker_sample_get,
 };
 
 PumaPlayer* puma_from_nuade(NuadeSong* song) {

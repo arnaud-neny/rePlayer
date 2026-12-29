@@ -282,3 +282,46 @@ GmCell gm_cell(const GmPlayer* player, uint32_t order, uint32_t voice, uint32_t 
 int gm_voice_note(const GmPlayer* player, uint32_t voice) {
     return voice < GM_VOICES ? player->voices[voice].note : -1;
 }
+
+// The waveform a voice plays is its instrument: the four waveforms of the module, then the ones of the percussion
+// commands.
+int gm_voice_instrument(const GmPlayer* player, uint32_t voice) {
+    if (voice >= GM_VOICES) {
+        return -1;
+    }
+    const int8_t* wave = player->voices[voice].paula.lc;
+    for (uint32_t i = 0; i < GM_VOICES; i++) {
+        if (wave == gm_wave(&player->module, i)) {
+            return (int)i;
+        }
+    }
+    if (wave == k_ramp_wave) {
+        return GM_VOICES;
+    }
+    if (wave == player->noise) {
+        return GM_VOICES + 1;
+    }
+    return GM_VOICES + 2;
+}
+
+// The sounds are the instruments gm_voice_instrument numbers: the module's four waveforms and, when the fourth voice
+// plays percussion, the ramp, the noise and the pattern bytes.
+#define SOUND_RAMP GM_VOICES
+#define SOUND_NOISE (GM_VOICES + 1)
+#define SOUND_PATTERN (GM_VOICES + 2)
+
+uint32_t gm_sound_count(const GmPlayer* player) {
+    return player->module.percussion ? SOUND_PATTERN + 1 : GM_VOICES;
+}
+
+bool gm_sound_pcm(const GmPlayer* player, uint32_t n, const int8_t** data, uint32_t* bytes) {
+    if (n < GM_VOICES) {
+        *data = gm_wave(&player->module, n);
+    } else if (n == SOUND_RAMP && player->module.percussion) {
+        *data = k_ramp_wave;
+    } else {
+        return false; // the noise is made up again at every use, the pattern bytes differ with the pattern
+    }
+    *bytes = GM_WAVE_BYTES;
+    return true;
+}

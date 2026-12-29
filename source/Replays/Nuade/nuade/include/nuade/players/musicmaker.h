@@ -60,6 +60,7 @@ typedef struct Mm4Channel {
 // The software registers of a voice: what the sequencer leaves for the mixer.
 typedef struct Mm8Voice {
     bool started;    // a sample was started in this tick
+    int instrument;  // of the sample it started
     uint32_t sample; // the sample it plays first (offset in the instrument block, 0 = none) and its length
     uint16_t length;
     uint32_t loop_sample; // the repeat (0 = none)
@@ -93,7 +94,7 @@ typedef struct Mm8Channel {
     uint16_t volume;
     uint16_t len_words;
     NuadePaulaChannel paula;
-    uint64_t restart; // colour clock at which the buffer that plays now started: it runs out one buffer length later
+    uint32_t last_wraps;
 } Mm8Channel;
 
 typedef struct MmEffects {
@@ -219,6 +220,7 @@ typedef struct Mm8 {
     int8_t* tables;           // 64 rows of 256 bytes: row v maps a sample to v / 64 of it
     uint16_t tempo;           // the song's current tempo
     bool tempo_pending;
+    bool started;
     uint16_t pending_tempo;
     uint64_t now; // colour clock of the current tick
 } Mm8;
@@ -253,6 +255,12 @@ uint32_t mm_track_count(const MmPlayer* player);
 
 // A track (0 .. mm_track_count - 1); with 4 tracks track n plays on Paula voice n.
 MmVoiceState mm_voice_state(const MmPlayer* player, uint32_t track);
+
+// The sample of an instrument slot (the numbers MmVoiceState.instrument has) as the replayer holds it after loading:
+// 8-bit data inside the player's instrument block (the 8 voice replayer halves them), the length and the repeat in
+// bytes (length 0: no loop). False for a slot without a sample.
+bool mm_sample_pcm(const MmPlayer* player, uint32_t slot, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                   uint32_t* loop_length);
 
 // Ticks one row of the display grid (NuadePlayer.grid_ticks) spans.
 uint32_t mm_grid_ticks(const MmPlayer* player);

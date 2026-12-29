@@ -145,7 +145,9 @@ static const char* find_cached(const NuadeFileIndex* index, const char* name) {
 static const char* probe_exact(NuadeFileIndex* index, const char* name) {
     for (size_t i = 0; i < index->dir_count; i++) {
         char url[4096];
-        nuade_path_join(index->dirs[i], name, url, sizeof(url));
+        if (!nuade_path_join(index->dirs[i], name, url, sizeof(url))) {
+            continue;
+        }
         if (!NuadeIo_exists(index->probe_io, url)) {
             continue;
         }

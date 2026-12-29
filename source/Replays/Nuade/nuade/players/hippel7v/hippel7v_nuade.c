@@ -26,7 +26,8 @@ static NuadePlayerOpenResult hippel7v_open(const NuadeSongSource* source) {
                                     .default_subsong = 0,
                                     .timebase_hz = H7V_TIMEBASE_HZ,
                                     // four of the seven tracks are mixed into one Paula voice: show the tracks
-                                    .display_voices = H7V_TRACKS };
+                                    .display_voices = H7V_TRACKS,
+                                    .player_mutes = true };
     return result;
 }
 
@@ -68,8 +69,27 @@ static uint32_t hippel7v_voice_info(void* user_data, NuadeVoiceInfo* out, uint32
 
 // The tracks run their own patterns on one speed: one grid row is one sequencer step.
 static uint32_t hippel7v_grid_ticks(void* user_data, uint32_t subsong) {
-    (void)subsong;
-    return (uint32_t)h7v_speed((const H7vPlayer*)user_data);
+    const H7vPlayer* player = (const H7vPlayer*)user_data;
+    if (subsong >= (uint32_t)h7v_subsong_count(player)) {
+        return 0;
+    }
+    return (uint32_t)h7v_subsong_speed(player, (int)subsong);
+}
+
+static uint32_t hippel7v_sample_count(void* user_data) {
+    return h7v_sample_count((const H7vPlayer*)user_data);
+}
+
+static bool hippel7v_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const int8_t* data;
+    uint32_t frames, loop_start, loop_frames;
+    if (!h7v_sample_pcm((const H7vPlayer*)user_data, n, &data, &frames, &loop_start, &loop_frames)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = data, .frames = frames, .bits = 8, .loop_start = loop_start, .loop_frames = loop_frames
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_hippel7v = {
@@ -86,6 +106,8 @@ const NuadePlayer nuade_player_hippel7v = {
     .metadata = hippel7v_metadata,
     .voice_info = hippel7v_voice_info,
     .grid_ticks = hippel7v_grid_ticks,
+    .sample_count = hippel7v_sample_count,
+    .sample_get = hippel7v_sample_get,
 };
 
 H7vPlayer* h7v_from_nuade(NuadeSong* song) {

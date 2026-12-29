@@ -63,11 +63,25 @@ static void jankomrsicflogel_metadata(void* user_data, const NuadeMetadataSink* 
     }
 }
 
+// The waveform a voice plays is its instrument: 1 the first, 2 the second, 3 the fourth voice's own.
+static int32_t waveform_number(const JmfPlayer* player, uint32_t voice) {
+    const int8_t* lc = player->voices[voice].paula.lc;
+    const JmfModule* module = &player->module;
+    if (lc == (const int8_t*)module->bytes + module->wave_a) {
+        return 1;
+    }
+    if (lc == (const int8_t*)module->bytes + module->wave_b) {
+        return 2;
+    }
+    return lc == (const int8_t*)module->bytes + module->idle_wave ? 3 : -1;
+}
+
 static uint32_t jankomrsicflogel_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_t cap) {
     const JmfPlayer* player = (const JmfPlayer*)user_data;
     const uint32_t n = cap < JMF_VOICES ? cap : JMF_VOICES;
     for (uint32_t i = 0; i < n; i++) {
-        out[i] = (NuadeVoiceInfo) { .note = nuade_period_to_note(jmf_voice_period(player, i)), .instrument = -1 };
+        out[i] = (NuadeVoiceInfo) { .note = nuade_period_to_note(jmf_voice_period(player, i)),
+                                    .instrument = waveform_number(player, i) };
     }
     return n;
 }
@@ -75,6 +89,24 @@ static uint32_t jankomrsicflogel_voice_info(void* user_data, NuadeVoiceInfo* out
 static uint32_t jankomrsicflogel_grid_ticks(void* user_data, uint32_t subsong) {
     (void)subsong;
     return jmf_grid_ticks((const JmfPlayer*)user_data);
+}
+
+// The two waveforms, numbered 1 and 2 as the voices report their instrument (the fourth voice's own never plays).
+#define JANKOMRSICFLOGEL_WAVEFORMS 2
+
+static uint32_t jankomrsicflogel_sample_count(void* user_data) {
+    (void)user_data;
+    return JANKOMRSICFLOGEL_WAVEFORMS;
+}
+
+static bool jankomrsicflogel_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const int8_t* data;
+    uint32_t frames;
+    if (!jmf_waveform_pcm((const JmfPlayer*)user_data, n + 1, &data, &frames)) {
+        return false;
+    }
+    *out = (NuadeExportSample) { .index = n + 1, .data = data, .frames = frames, .bits = 8, .loop_frames = frames };
+    return true;
 }
 
 const NuadePlayer nuade_player_jankomrsicflogel = {
@@ -91,6 +123,8 @@ const NuadePlayer nuade_player_jankomrsicflogel = {
     .metadata = jankomrsicflogel_metadata,
     .voice_info = jankomrsicflogel_voice_info,
     .grid_ticks = jankomrsicflogel_grid_ticks,
+    .sample_count = jankomrsicflogel_sample_count,
+    .sample_get = jankomrsicflogel_sample_get,
 };
 
 JmfPlayer* jmf_from_nuade(NuadeSong* song) {

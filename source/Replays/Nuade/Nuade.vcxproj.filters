@@ -387,6 +387,24 @@
     <Filter Include="Source Files\nuade\players\zoundmonitor">
       <UniqueIdentifier>{592a7def-e300-4391-bd10-6a63d00113d2}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\nuade\players\artofnoise">
+      <UniqueIdentifier>{ebbb6677-748b-4677-8f54-d9570cdb7a7f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\nuade\players\futureplayer">
+      <UniqueIdentifier>{124a85d5-2c40-430a-8d3f-dda4dd6e639c}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\nuade\players\musicline">
+      <UniqueIdentifier>{05eac7fd-c157-4894-8801-ce3980176b8b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\nuade\players\richardjosephrj">
+      <UniqueIdentifier>{e19342e1-8a1b-4de0-85b5-934ee03130aa}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\nuade\players\sidmon1">
+      <UniqueIdentifier>{11bd7b7a-ff01-462a-9165-217a70ed0c4a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\nuade\players\steveturner">
+      <UniqueIdentifier>{08f2e847-380d-4765-a50a-2b5525921843}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ReplayNuade.cpp">
@@ -1622,6 +1640,87 @@
     <ClCompile Include="nuade\players\zoundmonitor\zoundmonitor_nuade.c">
       <Filter>Source Files\nuade\players\zoundmonitor</Filter>
     </ClCompile>
+    <ClCompile Include="nuade\players\artofnoise\artofnoise.c">
+      <Filter>Source Files\nuade\players\artofnoise</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\artofnoise\artofnoise_nuade.c">
+      <Filter>Source Files\nuade\players\artofnoise</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\davelowe\dl_samples.c">
+      <Filter>Source Files\nuade\players\davelowe</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\futureplayer\futureplayer.c">
+      <Filter>Source Files\nuade\players\futureplayer</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\futureplayer\futureplayer_nuade.c">
+      <Filter>Source Files\nuade\players\futureplayer</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_arpeggio.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_channel.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_effects.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_fx.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_inst.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_loader.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_loop.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_module.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_nuade.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_query.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_render.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_sfx.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_softmix.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\musicline\musicline_tables.c">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\richardjosephrj\richardjosephrj.c">
+      <Filter>Source Files\nuade\players\richardjosephrj</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\richardjosephrj\richardjosephrj_nuade.c">
+      <Filter>Source Files\nuade\players\richardjosephrj</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\richardjosephrj\rjg_module.c">
+      <Filter>Source Files\nuade\players\richardjosephrj</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\sidmon1\sidmon1.c">
+      <Filter>Source Files\nuade\players\sidmon1</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\sidmon1\sidmon1_module.c">
+      <Filter>Source Files\nuade\players\sidmon1</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\sidmon1\sidmon1_nuade.c">
+      <Filter>Source Files\nuade\players\sidmon1</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\steveturner\steveturner.c">
+      <Filter>Source Files\nuade\players\steveturner</Filter>
+    </ClCompile>
+    <ClCompile Include="nuade\players\steveturner\steveturner_nuade.c">
+      <Filter>Source Files\nuade\players\steveturner</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ReplayNuade.h">
@@ -2298,6 +2397,33 @@
     </ClInclude>
     <ClInclude Include="nuade\players\wallybeben\wb_replay.h">
       <Filter>Source Files\nuade\players\wallybeben</Filter>
+    </ClInclude>
+    <ClInclude Include="nuade\include\nuade\players\artofnoise.h">
+      <Filter>Source Files\nuade\include\players</Filter>
+    </ClInclude>
+    <ClInclude Include="nuade\include\nuade\players\futureplayer.h">
+      <Filter>Source Files\nuade\include\players</Filter>
+    </ClInclude>
+    <ClInclude Include="nuade\include\nuade\players\musicline.h">
+      <Filter>Source Files\nuade\include\players</Filter>
+    </ClInclude>
+    <ClInclude Include="nuade\include\nuade\players\richardjosephrj.h">
+      <Filter>Source Files\nuade\include\players</Filter>
+    </ClInclude>
+    <ClInclude Include="nuade\include\nuade\players\sidmon1.h">
+      <Filter>Source Files\nuade\include\players</Filter>
+    </ClInclude>
+    <ClInclude Include="nuade\include\nuade\players\steveturner.h">
+      <Filter>Source Files\nuade\include\players</Filter>
+    </ClInclude>
+    <ClInclude Include="nuade\players\musicline\musicline_internal.h">
+      <Filter>Source Files\nuade\players\musicline</Filter>
+    </ClInclude>
+    <ClInclude Include="nuade\players\richardjosephrj\rjg_internal.h">
+      <Filter>Source Files\nuade\players\richardjosephrj</Filter>
+    </ClInclude>
+    <ClInclude Include="nuade\players\sidmon1\sd1_internal.h">
+      <Filter>Source Files\nuade\players\sidmon1</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

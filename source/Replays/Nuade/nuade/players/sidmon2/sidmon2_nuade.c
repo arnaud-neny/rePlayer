@@ -73,7 +73,8 @@ static uint32_t sidmon2_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_
 
 static NuadeTrackerInfoResult sidmon2_tracker_info(void* user_data, const NuadePosition* at) {
     const Sd2Module* module = (const Sd2Module*)user_data;
-    if ((int)at->order >= sd2_order_count(module)) {
+    const int count = sd2_order_count(module);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -98,8 +99,30 @@ static NuadePatternCell sidmon2_cell(const void* ctx, uint32_t order, uint32_t c
 
 static uint32_t sidmon2_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                       int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
-    const uint32_t rows = (uint32_t)sd2_pattern_rows((const Sd2Module*)user_data);
+    const Sd2Module* module = (const Sd2Module*)user_data;
+    const int count = sd2_order_count(module);
+    if (count <= 0 || at->order >= (uint32_t)count) {
+        return 0;
+    }
+    const uint32_t rows = (uint32_t)sd2_pattern_rows(module);
     return nuade_tracker_fill(at, SD2_VOICES, rows, channel, row_lo, row_hi, out, cap, sidmon2_cell, user_data);
+}
+
+static uint32_t sidmon2_sample_count(void* user_data) {
+    return (uint32_t)sd2_get_instrument_count((const Sd2Module*)user_data);
+}
+
+// The sounds are the instruments (voice_info counts them from 1): each is the sample its note starts.
+static bool sidmon2_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!sd2_instrument_pcm((const Sd2Module*)user_data, (int)n, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n + 1, .data = data, .frames = length, .bits = 8, .loop_start = loop_start, .loop_frames = loop_length
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_sidmon2 = {
@@ -118,6 +141,8 @@ const NuadePlayer nuade_player_sidmon2 = {
     .voice_info = sidmon2_voice_info,
     .tracker_info = sidmon2_tracker_info,
     .tracker_cells = sidmon2_tracker_cells,
+    .sample_count = sidmon2_sample_count,
+    .sample_get = sidmon2_sample_get,
 };
 
 Sd2Module* sd2_from_nuade(NuadeSong* song) {

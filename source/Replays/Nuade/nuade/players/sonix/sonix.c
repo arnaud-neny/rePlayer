@@ -1027,6 +1027,27 @@ static void snx_reset_runtime(SonixSong* song) {
         song->snx_sample_base_hz[ch] = 0.0;
         song->snx_vib_phase[ch] = 0.0;
         song->snx_vib_delay[ch] = 0;
+        song->aiff_tech_vol[ch] = 0;
+        song->aiff_note_active[ch] = false;
+        song->ss_port_phase[ch] = 0;
+        song->ss_port_value[ch] = 0;
+        song->ss_base_period[ch] = 0;
+        song->ss_vib_index[ch] = 0;
+        song->ss_vib_delay[ch] = 0;
+        song->snx_active_pcm[ch] = nullptr;
+        song->snx_active_pcm_len[ch] = 0;
+        song->snx_active_loop_start[ch] = 0;
+        song->snx_active_loop_len[ch] = 0;
+        song->snx_pending_start[ch].valid = false;
+        song->synth_slide_counter[ch] = 0;
+        song->synth_slide_delta[ch] = 0;
+        song->synth_env_accum[ch] = 0;
+        song->synth_env_delay_ctr[ch] = 0;
+        song->synth_env_value[ch] = 0;
+        song->synth_cur_period[ch] = 0;
+        song->synth_decimation_shift[ch] = 0;
+        song->synth_blend_accum[ch] = 0;
+        song->synth_ring_dir[ch] = 0;
     }
 
     // Assembly PlayScore: snap all 8 ramp slots to full volume (0xFF00 in 8.8).
@@ -3042,6 +3063,43 @@ const char* sonix_song_get_instrument_name(const SonixSong* song, u8 instrument_
         return "";
     }
     return song->instrument_names[instrument_index];
+}
+
+bool sonix_song_instrument_pcm(const SonixSong* song, u8 instrument_index, SonixInstrumentPcm* out) {
+    if (song == nullptr || instrument_index >= SONIX_INSTRUMENTS) {
+        return false;
+    }
+    const u8 inst = instrument_index;
+    // the same order as a note start: synth, zones, sample
+    if (song->instrument_is_synth[inst] && song->synth_wave_set[inst]) {
+        *out = (SonixInstrumentPcm) { .data = song->synth_wave[inst], .frames = 128, .loop_frames = 128 };
+        return true;
+    }
+    if (song->inst_zone_count[inst] > 0) {
+        const SonixInstZone* z = &song->inst_zones[inst][0];
+        if (z->pcm == nullptr || z->pcm_len == 0) {
+            return false;
+        }
+        *out = (SonixInstrumentPcm) { .data = z->pcm,
+                                      .frames = z->pcm_len,
+                                      .rate = z->source_rate,
+                                      .loop_start = z->loop_start,
+                                      .loop_frames = z->loop_len };
+        return true;
+    }
+    if (song->instrument_pcm[inst] == nullptr || song->instrument_pcm_len[inst] == 0) {
+        return false;
+    }
+    u32 rate = song->instrument_source_rate[inst];
+    if (rate < 4000u) {
+        rate = song->instrument_base_period[inst] > 0 ? 0x369E99u / song->instrument_base_period[inst] : 0;
+    }
+    *out = (SonixInstrumentPcm) { .data = song->instrument_pcm[inst],
+                                  .frames = song->instrument_pcm_len[inst],
+                                  .rate = rate,
+                                  .loop_start = song->instrument_loop_start[inst],
+                                  .loop_frames = song->instrument_loop_len[inst] };
+    return true;
 }
 
 u32 sonix_song_get_debug_note_events(const SonixSong* song) {

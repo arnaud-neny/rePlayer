@@ -50,10 +50,7 @@ static void oktalyzer_metadata(void* user_data, const NuadeMetadataSink* sink) {
     sink->set_tag(sink->ctx, NUADE_META_FORMAT, "Oktalyzer");
     const int count = okt_get_instrument_count(module);
     for (int i = 0; i < count; i++) {
-        const char* name = okt_instrument_name(module, i);
-        if (name[0] != '\0') {
-            sink->add_instrument(sink->ctx, (uint32_t)i, name);
-        }
+        sink->add_instrument(sink->ctx, (uint32_t)i, okt_instrument_name(module, i));
     }
 }
 
@@ -125,9 +122,33 @@ static uint32_t oktalyzer_tracker_cells(void* user_data, const NuadePosition* at
                                         int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
     const OktModule* module = (const OktModule*)user_data;
     const int pattern = okt_order_pattern(module, (int)at->order);
-    const uint32_t rows = pattern < 0 ? 0 : (uint32_t)okt_get_pattern_rows(module, pattern);
+    if (pattern < 0) {
+        return 0;
+    }
+    const uint32_t rows = (uint32_t)okt_get_pattern_rows(module, pattern);
     return nuade_tracker_fill(at, (uint32_t)okt_channel_count(module), rows, channel, row_lo, row_hi, out, cap,
                               oktalyzer_cell, module);
+}
+
+static uint32_t oktalyzer_sample_count(void* user_data) {
+    return (uint32_t)okt_get_instrument_count((const OktModule*)user_data);
+}
+
+static bool oktalyzer_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const OktModule* module = (const OktModule*)user_data;
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!okt_instrument_pcm(module, (int)n, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    *out = (NuadeExportSample) { .index = n,
+                                 .name = okt_instrument_name(module, (int)n),
+                                 .data = data,
+                                 .frames = length,
+                                 .bits = 8,
+                                 .loop_start = loop_start,
+                                 .loop_frames = loop_length };
+    return true;
 }
 
 const NuadePlayer nuade_player_oktalyzer = {
@@ -146,6 +167,8 @@ const NuadePlayer nuade_player_oktalyzer = {
     .voice_info = oktalyzer_voice_info,
     .tracker_info = oktalyzer_tracker_info,
     .tracker_cells = oktalyzer_tracker_cells,
+    .sample_count = oktalyzer_sample_count,
+    .sample_get = oktalyzer_sample_get,
 };
 
 OktModule* okt_from_nuade(NuadeSong* song) {

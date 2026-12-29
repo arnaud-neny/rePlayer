@@ -23,7 +23,8 @@ typedef enum FredSynchronizeFlag {
 typedef enum FredVibFlags {
     FRED_VIB_NONE = 0,
     FRED_VIB_VIB_DIRECTION = 0x01,
-    FRED_VIB_PERIOD_DIRECTION = 0x02
+    FRED_VIB_PERIOD_DIRECTION = 0x02,
+    FRED_VIB_ENABLED = 0x04
 } FredVibFlags;
 
 // Tables
@@ -480,7 +481,7 @@ static uint8_t do_new_line(FredModule* m, int chan_idx) {
             chanInfo->vib_delay = inst->vib_delay;
             chanInfo->vib_speed = inst->vib_speed;
             chanInfo->vib_ampl = inst->vib_ampl;
-            chanInfo->vib_flags = FRED_VIB_VIB_DIRECTION | FRED_VIB_PERIOD_DIRECTION;
+            chanInfo->vib_flags = FRED_VIB_ENABLED | FRED_VIB_VIB_DIRECTION | FRED_VIB_PERIOD_DIRECTION;
             chanInfo->vib_value = 0;
 
             // Create synth sample if the instrument used is a synth instrument
@@ -684,7 +685,8 @@ static void play_tick(FredModule* m) {
             }
         } else {
             // Check to see if we need to mute the channel
-            if ((chanInfo->track_duration == 1) && (chanInfo->track_table[chanInfo->track_position] < TRACK_MAX_CODE))
+            if ((chanInfo->track_duration == 1)
+                && ((int8_t)(uint8_t)(chanInfo->track_table[chanInfo->track_position] - TRACK_MAX_CODE) < 0))
                 mix_mute(mc);
         }
 
@@ -692,18 +694,10 @@ static void play_tick(FredModule* m) {
     }
 
     // Check if any channel wrapped (end detection)
-    // rePlayer begin
-//     for (int i = 0; i < 4; i++) {
-//         if (m->end_reached[i]) {
-//             m->loop_count++;
-//             m->end_reached[i] = false;
-//         }
-//     }
     if (m->end_reached_mask == 0xf) {
         m->loop_count++;
         m->end_reached_mask = 0;
     }
-    // rePlayer end
 }
 
 // Initialize sound
@@ -1529,7 +1523,7 @@ static uint8_t* convert_fred_final(const uint8_t* mod, size_t mod_len, size_t* o
         uint8_t test_inst = mod[inst_pos + 39]; // 4 + 2 + 33 = 39
 
         // The table ends where the first sample starts; an instrument that ends exactly there still belongs to it.
-        if (inst_pos + 64 > (size_t)min_sample_offset)
+        if (min_sample_offset < 0 || inst_pos + 64 > (size_t)min_sample_offset)
             break;
 
         if (test_inst != 0xFF) {
@@ -1827,14 +1821,14 @@ int fred_replace_module(FredModule* module, const uint8_t* data, size_t size) {
     for (int ch = 0; ch < 4; ch++) {
         FredChannelInfo* c = &module->channels[ch];
         FredMixChannel* mc = &module->mix_channels[ch];
-        int8_t idx = c->position_table ? c->position_table[c->position] : 0;
+        int8_t idx = (c->position_table && c->position < FRED_POSITION_COUNT) ? c->position_table[c->position] : 0;
         int track = idx < 0 ? 0 : idx;
         const uint8_t* old_t = module->tracks[track];
         int cur_tick
             = track_lines_before(old_t, module->track_sizes[track], c->track_position) * tempo - c->track_duration;
 
         c->position_table = next->positions[module->current_song][ch];
-        int8_t nidx = c->position_table[c->position];
+        int8_t nidx = c->position < FRED_POSITION_COUNT ? c->position_table[c->position] : 0;
         int ntrack = nidx < 0 ? 0 : nidx;
         c->track_table = next->tracks[ntrack];
         track_seek(c->track_table, next->track_sizes[ntrack], tempo, cur_tick, &c->track_position, &c->track_duration);
@@ -1965,6 +1959,27 @@ int fred_channel_count(const FredModule* module) {
 
 int fred_get_instrument_count(const FredModule* module) {
     return module ? (int)module->inst_num : 0;
+}
+
+bool fred_instrument_pcm(const FredModule* module, int inst, const int8_t** data, uint32_t* length,
+                         uint32_t* loop_start, uint32_t* loop_length) {
+    if (!module || inst < 0 || inst >= (int)module->inst_num || !module->instruments)
+        return false;
+    const FredInstrument* in = &module->instruments[inst];
+    if (in->inst_type != FRED_INST_SAMPLE || in->sample_addr == nullptr || in->length == 0)
+        return false;
+    *data = in->sample_addr;
+    *length = in->length < in->sample_size ? in->length : in->sample_size;
+    *loop_start = 0;
+    *loop_length = 0;
+    // the loop as the note start sets it
+    if (in->repeat_len == 0xffff) {
+        *loop_length = *length;
+    } else if (in->repeat_len != 0 && in->repeat_len < *length) {
+        *loop_start = in->repeat_len;
+        *loop_length = *length - in->repeat_len;
+    }
+    return *length != 0;
 }
 
 const char* fred_get_instrument_name(const FredModule* module, int inst) {

@@ -199,6 +199,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="nuade\include\nuade\players\andrewparton.h" />
     <ClInclude Include="nuade\include\nuade\players\aprosys.h" />
     <ClInclude Include="nuade\include\nuade\players\artandmagic.h" />
+    <ClInclude Include="nuade\include\nuade\players\artofnoise.h" />
     <ClInclude Include="nuade\include\nuade\players\ashleyhogg.h" />
     <ClInclude Include="nuade\include\nuade\players\audiosculpture.h" />
     <ClInclude Include="nuade\include\nuade\players\beathoven.h" />
@@ -228,6 +229,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="nuade\include\nuade\players\fredgray.h" />
     <ClInclude Include="nuade\include\nuade\players\fred_np.h" />
     <ClInclude Include="nuade\include\nuade\players\futurecomposer.h" />
+    <ClInclude Include="nuade\include\nuade\players\futureplayer.h" />
     <ClInclude Include="nuade\include\nuade\players\gluemon.h" />
     <ClInclude Include="nuade\include\nuade\players\gmc.h" />
     <ClInclude Include="nuade\include\nuade\players\hippel.h" />
@@ -259,6 +261,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="nuade\include\nuade\players\mmdc.h" />
     <ClInclude Include="nuade\include\nuade\players\musicalenlightenment.h" />
     <ClInclude Include="nuade\include\nuade\players\musicassembler.h" />
+    <ClInclude Include="nuade\include\nuade\players\musicline.h" />
     <ClInclude Include="nuade\include\nuade\players\musicmaker.h" />
     <ClInclude Include="nuade\include\nuade\players\ntsp.h" />
     <ClInclude Include="nuade\include\nuade\players\oktalyzer.h" />
@@ -275,6 +278,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="nuade\include\nuade\players\quadracomposer.h" />
     <ClInclude Include="nuade\include\nuade\players\quartet.h" />
     <ClInclude Include="nuade\include\nuade\players\richardjoseph.h" />
+    <ClInclude Include="nuade\include\nuade\players\richardjosephrj.h" />
     <ClInclude Include="nuade\include\nuade\players\riffraff.h" />
     <ClInclude Include="nuade\include\nuade\players\robhubbard.h" />
     <ClInclude Include="nuade\include\nuade\players\robhubbardst.h" />
@@ -283,6 +287,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="nuade\include\nuade\players\scumm.h" />
     <ClInclude Include="nuade\include\nuade\players\seanconnolly.h" />
     <ClInclude Include="nuade\include\nuade\players\seanconran.h" />
+    <ClInclude Include="nuade\include\nuade\players\sidmon1.h" />
     <ClInclude Include="nuade\include\nuade\players\sidmon2.h" />
     <ClInclude Include="nuade\include\nuade\players\silmarils.h" />
     <ClInclude Include="nuade\include\nuade\players\sonicarranger.h" />
@@ -298,6 +303,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="nuade\include\nuade\players\speedysystem.h" />
     <ClInclude Include="nuade\include\nuade\players\spl.h" />
     <ClInclude Include="nuade\include\nuade\players\stevebarrett.h" />
+    <ClInclude Include="nuade\include\nuade\players\steveturner.h" />
     <ClInclude Include="nuade\include\nuade\players\suntronic.h" />
     <ClInclude Include="nuade\include\nuade\players\synthdream.h" />
     <ClInclude Include="nuade\include\nuade\players\synthesis.h" />
@@ -352,6 +358,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="nuade\players\medley\mdl_internal.h" />
     <ClInclude Include="nuade\players\mikedavies\md_internal.h" />
     <ClInclude Include="nuade\players\mmdc\mmdc_module.h" />
+    <ClInclude Include="nuade\players\musicline\musicline_internal.h" />
     <ClInclude Include="nuade\players\musicmaker\mm4.h" />
     <ClInclude Include="nuade\players\musicmaker\mm8.h" />
     <ClInclude Include="nuade\players\musicmaker\mm8_mix.h" />
@@ -363,6 +370,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="nuade\players\pierreadane\pa_internal.h" />
     <ClInclude Include="nuade\players\pokeynoise\pn_internal.h" />
     <ClInclude Include="nuade\players\quartet\qt_internal.h" />
+    <ClInclude Include="nuade\players\richardjosephrj\rjg_internal.h" />
     <ClInclude Include="nuade\players\richardjoseph\rjp_internal.h" />
     <ClInclude Include="nuade\players\riffraff\rr_internal.h" />
     <ClInclude Include="nuade\players\robhubbardst\rhst_module.h" />
@@ -375,6 +383,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="nuade\players\seanconnolly\sc_v3.h" />
     <ClInclude Include="nuade\players\seanconran\sc_code.h" />
     <ClInclude Include="nuade\players\seanconran\sc_module.h" />
+    <ClInclude Include="nuade\players\sidmon1\sd1_internal.h" />
     <ClInclude Include="nuade\players\silmarils\sil_internal.h" />
     <ClInclude Include="nuade\players\sonix\sonix.h" />
     <ClInclude Include="nuade\players\sonix\sonix_io.h" />
@@ -433,6 +442,8 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClCompile Include="nuade\players\aprosys\aprosys_wave.c" />
     <ClCompile Include="nuade\players\artandmagic\artandmagic.c" />
     <ClCompile Include="nuade\players\artandmagic\artandmagic_nuade.c" />
+    <ClCompile Include="nuade\players\artofnoise\artofnoise.c" />
+    <ClCompile Include="nuade\players\artofnoise\artofnoise_nuade.c" />
     <ClCompile Include="nuade\players\ashleyhogg\ah_module.c" />
     <ClCompile Include="nuade\players\ashleyhogg\ah_new.c" />
     <ClCompile Include="nuade\players\ashleyhogg\ah_old.c" />
@@ -472,6 +483,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClCompile Include="nuade\players\davelowe\dl_midwinter.c" />
     <ClCompile Include="nuade\players\davelowe\dl_new.c" />
     <ClCompile Include="nuade\players\davelowe\dl_record.c" />
+    <ClCompile Include="nuade\players\davelowe\dl_samples.c" />
     <ClCompile Include="nuade\players\davidhanney\davidhanney.c" />
     <ClCompile Include="nuade\players\davidhanney\davidhanney_nuade.c" />
     <ClCompile Include="nuade\players\davidhanney\dh_data.c" />
@@ -526,6 +538,8 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClCompile Include="nuade\players\fred_np\fred_replayer.c" />
     <ClCompile Include="nuade\players\futurecomposer\futurecomposer.c" />
     <ClCompile Include="nuade\players\futurecomposer\futurecomposer_nuade.c" />
+    <ClCompile Include="nuade\players\futureplayer\futureplayer.c" />
+    <ClCompile Include="nuade\players\futureplayer\futureplayer_nuade.c" />
     <ClCompile Include="nuade\players\gluemon\gluemon.c" />
     <ClCompile Include="nuade\players\gluemon\gluemon_nuade.c" />
     <ClCompile Include="nuade\players\gluemon\gm_module.c" />
@@ -627,6 +641,20 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClCompile Include="nuade\players\musicalenlightenment\musicalenlightenment_nuade.c" />
     <ClCompile Include="nuade\players\musicassembler\music_assembler.c" />
     <ClCompile Include="nuade\players\musicassembler\music_assembler_nuade.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_arpeggio.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_channel.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_effects.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_fx.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_inst.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_loader.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_loop.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_module.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_nuade.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_query.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_render.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_sfx.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_softmix.c" />
+    <ClCompile Include="nuade\players\musicline\musicline_tables.c" />
     <ClCompile Include="nuade\players\musicmaker\mm4.c" />
     <ClCompile Include="nuade\players\musicmaker\mm8.c" />
     <ClCompile Include="nuade\players\musicmaker\mm8_mix020.c" />
@@ -682,6 +710,9 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClCompile Include="nuade\players\quartet\qt_module.c" />
     <ClCompile Include="nuade\players\quartet\quartet.c" />
     <ClCompile Include="nuade\players\quartet\quartet_nuade.c" />
+    <ClCompile Include="nuade\players\richardjosephrj\richardjosephrj.c" />
+    <ClCompile Include="nuade\players\richardjosephrj\richardjosephrj_nuade.c" />
+    <ClCompile Include="nuade\players\richardjosephrj\rjg_module.c" />
     <ClCompile Include="nuade\players\richardjoseph\richardjoseph.c" />
     <ClCompile Include="nuade\players\richardjoseph\richardjoseph_nuade.c" />
     <ClCompile Include="nuade\players\richardjoseph\rjp_module.c" />
@@ -715,6 +746,9 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClCompile Include="nuade\players\seanconran\sc_module.c" />
     <ClCompile Include="nuade\players\seanconran\seanconran.c" />
     <ClCompile Include="nuade\players\seanconran\seanconran_nuade.c" />
+    <ClCompile Include="nuade\players\sidmon1\sidmon1.c" />
+    <ClCompile Include="nuade\players\sidmon1\sidmon1_module.c" />
+    <ClCompile Include="nuade\players\sidmon1\sidmon1_nuade.c" />
     <ClCompile Include="nuade\players\sidmon2\sidmon2.c" />
     <ClCompile Include="nuade\players\sidmon2\sidmon2_nuade.c" />
     <ClCompile Include="nuade\players\silmarils\silmarils.c" />
@@ -759,6 +793,8 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClCompile Include="nuade\players\stevebarrett\sbr_module.c" />
     <ClCompile Include="nuade\players\stevebarrett\stevebarrett.c" />
     <ClCompile Include="nuade\players\stevebarrett\stevebarrett_nuade.c" />
+    <ClCompile Include="nuade\players\steveturner\steveturner.c" />
+    <ClCompile Include="nuade\players\steveturner\steveturner_nuade.c" />
     <ClCompile Include="nuade\players\suntronic\suntronic.c" />
     <ClCompile Include="nuade\players\suntronic\suntronic_nuade.c" />
     <ClCompile Include="nuade\players\suntronic\sun_module.c" />

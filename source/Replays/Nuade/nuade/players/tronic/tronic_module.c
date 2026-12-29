@@ -160,6 +160,8 @@ bool tronic_module_parse(TronicModule* module, const uint8_t* data, size_t size)
 }
 
 void tronic_module_free(TronicModule* module) {
+    free(module->play_data);
+    module->play_data = nullptr;
     free(module->data);
     module->data = nullptr;
 }

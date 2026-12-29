@@ -80,6 +80,7 @@ typedef struct Sd2Sample {
     uint32_t loop_start;
     uint32_t loop_length;
     int8_t* sample_data;
+    int8_t* play_data; // playback copy of sample_data, rewritten by the negation effect
 } Sd2Sample;
 
 typedef struct Sd2SampleNegateInfo {
@@ -179,10 +180,12 @@ struct Sd2Module {
     uint32_t image_size;
     uint32_t instruments_offset;
     Sd2Instrument* instruments;
+    Sd2Instrument* play_instruments; // playback copy of instruments, modified by effect 0x75
     int32_t instrument_count;
     Sd2Sample* samples;
     int32_t sample_count;
     Sd2SampleNegateInfo* sample_negate_info;
+    Sd2SampleNegateInfo* play_negate_info; // playback copy of sample_negate_info
 
     // Playback state
     int16_t current_position; // 0..255, -1 only while wrapping to 0
@@ -225,6 +228,10 @@ void sd2_set_cell(Sd2Module* module, int track_idx, int row, int note, int instr
 
 // Instrument preview API
 int sd2_get_instrument_count(const Sd2Module* module);
+// The PCM a note of the instrument (0-based) starts: the first sample of its waveform list, as the module holds it.
+// False for an instrument without one.
+bool sd2_instrument_pcm(const Sd2Module* module, int instrument, const int8_t** data, uint32_t* length,
+                        uint32_t* loop_start, uint32_t* loop_length);
 void sd2_preview_note_on(Sd2Module* module, int instrument, int note, int velocity);
 void sd2_preview_note_off(Sd2Module* module);
 

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-// Medley player (Paul van der Valk, "MSO" files), translated from the UADE eagleplayer "Medley". A song is one file:
-// the "MSOB" mark and four tables (songs, tracks, instruments, waves). A song gives each of the four voices a track
-// (a list of notes and commands), an instrument and a volume; an instrument is a sample, a looped sample or a
-// waveform synthesised from a wave by adding two reads of it, with an envelope and up to four modulators. The
-// eagleplayer holds the replayer.
+// Medley player (Paul van der Valk, "MSO" files), translated from the DeliTracker player "Medley" V0.95 (the UADE
+// eagleplayer V0.1 is the same replayer, but it never sets the song's tempo). A song is one file: the "MSOB" mark and
+// four tables (songs, tracks, instruments, waves), maybe wrapped in an Amiga object file. A song names its tempo and
+// gives each of the four voices a track (a list of notes and commands), an instrument and a volume; an instrument is a
+// sample, a looped sample or a waveform synthesised from a wave by adding two reads of it, with an envelope and up to
+// four modulators. The player holds the replayer.
 
 #pragma once
 
@@ -21,10 +22,12 @@ extern "C" {
 
 #define MDL_VOICES 4
 
-// The CIA clock: the timebase of MDL_TICK_LENGTH.
+// The CIA clock: the timebase of the tick length.
 #define MDL_TIMEBASE_HZ 709379
-// One player tick (DeliTracker's default 50 Hz CIA timer), in 1 / MDL_TIMEBASE_HZ seconds.
-#define MDL_TICK_LENGTH (5 * 709379 / 219) // rePlayer "arbitrary tempo to match the proper replay from deliplayer)
+// The shortest player tick, in 1 / MDL_TIMEBASE_HZ seconds: a song that names a shorter one plays at this.
+#define MDL_MIN_TICK_LENGTH 0x1000
+// The tick until a song sets its own.
+#define MDL_DEFAULT_TICK_LENGTH 0x3000
 
 #define MDL_MODULATORS 4
 // Calls and loops nest this deep; one more does nothing.
@@ -35,14 +38,62 @@ extern "C" {
 typedef struct MdlPlayer MdlPlayer;
 
 typedef struct MdlTickResult {
-    bool looped; // a voice reached the end of its track: the eagleplayer calls SongEnd
-    bool ended;  // the song read memory the port does not model: later ticks do nothing
+    uint32_t length; // until the next tick, in 1 / MDL_TIMEBASE_HZ seconds
+    bool looped;     // a voice reached the end of its track: the player calls SongEnd; or, which the player does
+                     // not report, every voice finished a pass of the endless loop that is its whole track
+    bool ended;      // the song read memory the port does not model: later ticks do nothing
 } MdlTickResult;
 
 typedef struct MdlVoiceState {
-    int note;       // semitones from C-0 of the last note started, -1 if none
-    int instrument; // that voice's instrument number, -1 if none
+    int note;       // semitones from C-0 of the last note started, -1 if none; one below C-0 shows in the lowest octave
+    int instrument; // the instrument number that note plays, -1 if none
 } MdlVoiceState;
+
+// The pattern display. The voices run their own tracks with calls and loops, so it shows one pass of the subsong as it
+// plays, cut into patterns of equal length where the voices start their blocks (a called track, a pass of a loop).
+
+// Ticks one row spans. The known songs place their notes on multiples of 6 ticks, bar a few.
+#define MDL_ROW_TICKS 6
+#define MDL_CELL_EFFECTS 3
+// Notes of a cell count from this many octaves below C-0.
+#define MDL_CELL_OCTAVES_BELOW 1
+
+// The effects of a cell: the number of the track command in the high byte, its parameter in the low byte.
+#define MDL_EFFECT_RANDOM_TRACK 0x400 // the count of tracks to pick from
+#define MDL_EFFECT_CALL 0x500         // the track
+#define MDL_EFFECT_LOOP 0x600         // the passes (0 = 256)
+#define MDL_EFFECT_TRANSPOSE 0x800    // semitones, a signed byte
+#define MDL_EFFECT_TIE 0x900          // not a command: the note only changes the pitch of the one before
+
+typedef struct MdlCell {
+    int16_t note;                     // NUADE_CELL_EMPTY, NUADE_NOTE_OFF or semitones
+    int16_t instrument;               // as MdlVoiceState.instrument, NUADE_CELL_EMPTY without a note
+    int16_t volume;                   // the voice volume set here (0-127, 63 = full), else NUADE_CELL_EMPTY
+    int16_t effect[MDL_CELL_EFFECTS]; // NUADE_CELL_EMPTY past the last one
+    bool block;                       // a block of the track starts here
+} MdlCell;
+
+// The most rows of a pattern, and the fewest the search for its length tries.
+#define MDL_MAX_PATTERN_ROWS 64
+#define MDL_MIN_PATTERN_ROWS 16
+
+typedef struct MdlScore {
+    MdlCell* cells; // rows * MDL_VOICES, row by row; null if there is no score
+    uint32_t rows;
+    uint32_t loop_tick;    // where the song goes on after the last row
+    uint32_t pattern_rows; // rows of each pattern; the last one can be shorter
+    uint32_t orders;       // patterns in the pass
+    uint32_t* patterns;    // the number of the pattern at each order: orders with the same notes share one
+    int subsong;
+} MdlScore;
+
+typedef struct MdlPosition {
+    uint32_t order;
+    uint32_t pattern;
+    uint32_t row; // within the pattern
+    uint32_t rows;
+    uint32_t tick; // within the row
+} MdlPosition;
 
 typedef enum MdlTable {
     MdlTable_Song = 0,
@@ -64,6 +115,7 @@ typedef struct MdlModule {
 
 // A song: four voices with a track, an instrument and a volume each, and the settings all of them share.
 typedef struct MdlSong {
+    uint16_t tick_length;                 // the CIA timer value: the tempo
     uint8_t track[MDL_VOICES];            // track number, 0 = the voice is not used
     uint8_t instrument[MDL_VOICES];       // 0 = default_instrument
     uint8_t default_instrument;           // 0 = instrument 1
@@ -128,6 +180,7 @@ typedef struct MdlModulatorState {
 
 typedef struct MdlVoice {
     NuadePaulaChannel paula;
+    bool restart_sound; // the next register write starts the sample again instead of queueing it
     int index;
     int8_t* wave_buffer; // this voice's part of the chip memory
     bool active;
@@ -151,7 +204,9 @@ typedef struct MdlVoice {
     uint8_t call_depth;
     uint32_t loop_start[MDL_STACK_DEPTH];
     uint8_t loop_count[MDL_STACK_DEPTH];
+    uint8_t loop_passes[MDL_STACK_DEPTH]; // the count each loop started with
     uint8_t loop_depth;
+    bool pass_done; // the endless loop of the track went back to its start since the last song loop
     // The pitch
     uint16_t base_period;
     uint16_t period;
@@ -170,7 +225,13 @@ typedef struct MdlVoice {
     uint16_t phase_offset;
     uint8_t tone_offset;
     MdlModulatorState modulator[MDL_MODULATORS];
-    int shown_note;
+    // Display only: the replayer keeps none of these
+    int pitch_note;       // the pitch of the last step in semitones from C-0, can be negative
+    int shown_note;       // the same of the last note
+    int shown_instrument; // that note's instrument
+    bool shown_key;       // the last step was a note, not a rest
+    bool cell_read;       // `cell` holds a step read in this tick
+    MdlCell cell;
 } MdlVoice;
 
 struct MdlPlayer {
@@ -183,6 +244,7 @@ struct MdlPlayer {
     bool stalled; // a track step ran MDL_MAX_STEP_COMMANDS items (a module the proof accepted never does)
     uint16_t tick_count;
     uint16_t random_state;
+    uint16_t tick_length;
     int8_t transpose;
     uint8_t speed;
     uint8_t arpeggio;
@@ -191,6 +253,8 @@ struct MdlPlayer {
     uint8_t arpeggio_position;
     uint8_t volume_table[MDL_VOLUME_STEPS];
     MdlVoice voices[MDL_VOICES];
+    MdlScore score;      // of the subsong that plays
+    uint32_t score_tick; // ticks run since the score's first row, the last one included
 };
 
 // The eagleplayer's Check2 (the "MSOB" mark) plus what this port needs: the four tables inside the file and a static
@@ -209,6 +273,19 @@ bool mdl_start(MdlPlayer* player, int subsong, NuadeVoices* voices);
 MdlTickResult mdl_tick(MdlPlayer* player, NuadeVoices* voices);
 
 MdlVoiceState mdl_voice_state(const MdlPlayer* player, int voice);
+
+// The score of the subsong mdl_start set (no cells before that), the rows of the pattern at an order (0 past the last
+// one), and the place that plays.
+const MdlScore* mdl_score(const MdlPlayer* player);
+uint32_t mdl_order_rows(const MdlScore* score, uint32_t order);
+MdlPosition mdl_position(const MdlPlayer* player);
+
+// The instrument table, numbered as MdlVoiceState.instrument (the table entry minus one). A sample, looped-window or
+// one-shot instrument plays 8-bit PCM from its wave (for a note range with no wave of its own, the nearest below);
+// the sound is the wave of the lowest note range. A synth instrument builds its sound at run time: false.
+// `loop_length` 0: the sound does not repeat as a whole.
+int mdl_sample_count(MdlPlayer* player);
+bool mdl_sample_pcm(MdlPlayer* player, int n, const int8_t** data, uint32_t* length, uint32_t* loop_length);
 
 // The player's state behind a song it opened; 0 when the song is another player's.
 MdlPlayer* mdl_from_nuade(NuadeSong* song);

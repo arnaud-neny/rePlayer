@@ -75,6 +75,7 @@ static void module_free(JcModule* m) {
     if (m->instruments != nullptr) {
         for (uint16_t i = 0; i < m->instrument_count; i++) {
             free(m->instruments[i].address);
+            free(m->instruments[i].playback);
         }
     }
     free(m->instruments);
@@ -174,6 +175,12 @@ static bool module_parse(JcModule* m, const uint8_t* data, size_t size) {
             return false;
         }
         memcpy(instrument->address, cursor_take(&c, instrument->size), instrument->size);
+        if ((instrument->flags & InstrumentFlag_Am) != 0) {
+            instrument->playback = malloc(AM_WAVE_AREA);
+            if (instrument->playback == nullptr) {
+                return false;
+            }
+        }
     }
     return true;
 }
@@ -206,6 +213,23 @@ int jc_instrument_count(const JcPlayer* player) {
     return player->module.instrument_count;
 }
 
+bool jc_instrument_pcm(const JcPlayer* player, int instrument, const int8_t** data, uint32_t* length, bool* loops) {
+    if (instrument < 0 || instrument >= player->module.instrument_count) {
+        return false;
+    }
+    const JcInstrument* in = &player->module.instruments[instrument];
+    if ((in->flags & InstrumentFlag_Am) != 0) {
+        // The voices play windows built from the two stored source waves; the first one is the base wave.
+        *length = in->size != 0 ? WAVESIZE : 0;
+        *loops = true;
+    } else {
+        *length = in->size & ~1u;
+        *loops = (in->flags & InstrumentFlag_Loop) != 0;
+    }
+    *data = in->address;
+    return *length != 0;
+}
+
 const char* jc_instrument_name(const JcPlayer* player, int instrument) {
     if (instrument < 0 || instrument >= player->module.instrument_count) {
         return "";
@@ -216,7 +240,7 @@ const char* jc_instrument_name(const JcPlayer* player, int instrument) {
 // Point the row cursor at the first row of the pattern the song position names.
 static void enter_pattern(JcPlayer* p) {
     const JcPattern* pattern = &p->module.patterns[p->module.songtable[p->songpos]];
-    p->notecnt = (uint8_t)pattern->rows;
+    p->notecnt = pattern->rows;
     p->address = pattern->rows_data;
 }
 
@@ -234,11 +258,18 @@ bool jc_start(JcPlayer* player, NuadeVoices* voices) {
     if (player == nullptr || voices == nullptr) {
         return false;
     }
+    // The AM output windows are rewritten while playing: begin from the stored wave data
+    for (uint16_t i = 0; i < player->module.instrument_count; i++) {
+        JcInstrument* instrument = &player->module.instruments[i];
+        if (instrument->playback != nullptr) {
+            memcpy(instrument->playback, instrument->address, AM_WAVE_AREA);
+        }
+    }
     player->songpos = 0;
     enter_pattern(player);
     player->shown_songpos = 0;
     player->shown_row = 0;
-    player->shown_rows = (uint16_t)player->notecnt;
+    player->shown_rows = player->notecnt;
     player->wait = DEFAULT_WAIT;
     player->waitcnt = 1;
     for (int i = 0; i < JC_VOICES; i++) {
@@ -350,7 +381,7 @@ static void select_instrument(JcPlayer* p, JcVoice* v, uint8_t number) {
     }
     const JcInstrument* instrument = &p->module.instruments[index];
     if ((instrument->flags & InstrumentFlag_Am) != 0) {
-        v->insaddress = instrument->address + v->waveoffset;
+        v->insaddress = instrument->playback + v->waveoffset;
         v->inslen = WAVESIZE >> 1;
     } else {
         v->insaddress = instrument->address;

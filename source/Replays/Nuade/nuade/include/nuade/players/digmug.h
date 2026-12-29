@@ -165,9 +165,9 @@ typedef struct DmChannel {
     uint16_t volume;      // Amiga volume 0-64
     uint32_t period;
     bool active;
-    bool muted;
-    bool play_pending;  // a new sample starts
-    bool latch_pending; // the loop registers were rewritten while the old sample keeps playing
+    bool play_pending;     // a new sample starts
+    bool latch_pending;    // the loop registers were rewritten while the old sample keeps playing
+    int8_t waveform_index; // 0..31 for a waveform channel, -1 for a PCM sample
 } DmChannel;
 
 struct DmModule {
@@ -193,6 +193,11 @@ struct DmModule {
 
     DmInstrument* instruments;
     int8_t** waveforms; // each is 128 bytes
+    // What playback uses: copies of the instruments and waveforms, made at start
+    DmInstrument* play_instruments;
+    int8_t** play_waveforms;
+    float** play_waveforms_f;      // HQ mode float working waveforms (128 floats each, -128..127 scale)
+    int16_t** play_waveforms_s16;  // HQ mode 16-bit waveforms synced for NuadeVoices (128 samples each)
     DmSample* samples;
 
     // Playing state
@@ -237,6 +242,9 @@ struct DmModule {
 
     // Amiga filter state (low-pass)
     bool amiga_filter;
+
+    bool hq_mode;
+    bool mode_dirty;
 };
 
 // True when the data carries a Digital Mugician (1 or 2) module mark.
@@ -244,6 +252,9 @@ bool dm_probe(const uint8_t* data, size_t size);
 
 DmModule* dm_create(const uint8_t* data, size_t size);
 void dm_destroy(DmModule* module);
+
+bool dm_set_hq_mode(DmModule* module, bool enabled);
+bool dm_hq_mode(const DmModule* module);
 
 int dm_subsong_count(const DmModule* module);
 // (Re)start a subsong from its first position; the player drives `voices` from then on.
@@ -256,7 +267,6 @@ uint32_t dm_tick_length(const DmModule* module);
 
 // 4 for Digital Mugician, 7 for Digital Mugician 2.
 int dm_channel_count(const DmModule* module);
-void dm_set_channel_mask(DmModule* module, uint32_t mask);
 
 // Run one player tick and set the voices. Returns true when the song passed its loop point during the tick.
 bool dm_tick(DmModule* module);
@@ -272,6 +282,11 @@ void dm_get_cell(const DmModule* module, int track_idx, int row, uint8_t* note, 
                  uint8_t* effect_arg);
 void dm_set_cell(DmModule* module, int track_idx, int row, uint8_t note, uint8_t instrument, uint8_t effect,
                  uint8_t effect_arg);
+// The sound a note of instrument `inst` (0-based) starts with: its sample, or the waveform (one cycle, repeated) from
+// the module as loaded. A Digital Mugician 1 instrument with an instrument effect starts from a copy of its first
+// source waveform, which the effect then morphs while the note plays. False for an instrument whose sound is missing.
+bool dm_instrument_pcm(const DmModule* module, int inst, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                       uint32_t* loop_length);
 float dm_get_instrument_param(const DmModule* module, int inst, const char* param);
 void dm_set_instrument_param(DmModule* module, int inst, const char* param, float value);
 size_t dm_export(const DmModule* module, uint8_t* out, size_t max_size);

@@ -22,8 +22,12 @@ uint8_t mdl_u8(MdlModule* module, uint32_t offset);
 uint16_t mdl_u16(MdlModule* module, uint32_t offset);
 uint32_t mdl_u32(MdlModule* module, uint32_t offset);
 
-// The eagleplayer's Check2 and the table setup of its InitPlayer: false unless the file is large enough for the four
-// tables it names. Fills everything of `module` but `bytes` and `unmapped`.
+// The "MSOB" module inside the file: the file itself, or the contents of the first hunk of an Amiga object file (a
+// HUNK_UNIT and maybe a HUNK_NAME come before it). Moves `data` and `size` past the wrapper; false without the mark.
+bool mdl_unwrap(const uint8_t** data, size_t* size);
+
+// The table setup of the player's InitPlayer: false unless the file is large enough for the four tables it names.
+// `data` starts at the mark. Fills everything of `module` but `bytes` and `unmapped`.
 bool mdl_module_open(MdlModule* module, const uint8_t* data, size_t size);
 
 // What table entry `index` of a table points to (the entry address plus the entry's long), MDL_NO_OFFSET for an empty

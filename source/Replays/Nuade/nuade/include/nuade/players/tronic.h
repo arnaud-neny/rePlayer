@@ -58,7 +58,8 @@ typedef struct TronicSequence {
 } TronicSequence;
 
 typedef struct TronicModule {
-    uint8_t* data; // the file, writable (the replayer clears a word of a sample) and followed by zeros for Paula
+    uint8_t* data;      // immutable copy of the file, followed by zeros for Paula
+    uint8_t* play_data; // playback copy of data (replayer clears first word of played samples)
     size_t size;
     // Set by a read or a sample pointer outside the file; the open-time check proves that the song never does.
     bool overrun;
@@ -155,6 +156,14 @@ TronicPosition tronic_position(const TronicPlayer* player);
 int tronic_order_count(const TronicPlayer* player);
 
 TronicVoiceState tronic_voice_state(const TronicPlayer* player, int voice);
+
+int tronic_instrument_count(const TronicPlayer* player);
+// The PCM of instrument `index` (0-based, as TronicVoiceState.instrument), bytes as the replayer hands them to Paula
+// (the first word of a sample is cleared once the sample has been played). A sample instrument gives its sample; a
+// waveform list instrument gives the waveform its first step starts on, looped. Lengths and loop in bytes. False for
+// an empty instrument or data outside the file.
+bool tronic_instrument_pcm(const TronicPlayer* player, int index, const int8_t** data, uint32_t* length,
+                           uint32_t* loop_start, uint32_t* loop_length);
 
 // `order` 0 .. tronic_order_count - 1, `voice` 0..3, `row` 0..15.
 TronicCell tronic_pattern_cell(const TronicPlayer* player, int order, int voice, int row);

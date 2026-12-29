@@ -13,8 +13,11 @@
 extern "C" {
 #endif
 
-// The player's tick rate: one vs_tick per VBlank.
+// The player's tick rate: one VBlank at 50 Hz, scheduled on the PAL Paula colour clock so frequency-mapped audio
+// interrupts can be serviced at their exact wrap boundaries.
 #define VS_TICK_HZ 50
+#define VS_TIMEBASE_HZ 3546900
+#define VS_VBLANK_TICKS (VS_TIMEBASE_HZ / VS_TICK_HZ)
 
 #define VS_PAULA_MAX_BYTES (0x40 * 2)
 // Stack for gosub/loop
@@ -144,8 +147,17 @@ typedef struct VsPaulaChannel {
     uint32_t pending_offset;
 
     bool latched; // the audio interrupt ran: the voice loops the latched address
+    bool dirty;   // pending address/offset/length changed since last latch
+    uint32_t last_wraps;
     NuadeSample loop;
 } VsPaulaChannel;
+
+// A waveform of the file: where it is in the data of its first subsong. The sample number is its place in the list.
+typedef struct VsSampleRef {
+    int song;
+    int data_idx;
+    int offset; // file offset
+} VsSampleRef;
 
 struct VsModule {
     // Original file data for export
@@ -155,9 +167,9 @@ struct VsModule {
     int num_subsongs;
     VsSongInfo* subsongs;
 
-    // All waveforms for sample numbering
+    // All waveforms of all subsongs for sample numbering (sorted by file offset)
     int num_all_samples;
-    int* all_sample_indices; // indices into current song data
+    VsSampleRef* all_samples;
 
     // Current song
     VsSongInfo* current_song;
@@ -168,6 +180,7 @@ struct VsModule {
 
     uint16_t all_voices_taken;
     uint32_t loop_count;
+    uint32_t vblank_rem;
     int8_t empty_sample[256];
 
     NuadeVoices* output;
@@ -186,7 +199,18 @@ bool vs_start(VsModule* module, int subsong, NuadeVoices* voices);
 // Run one tick and hand the result to the voices. True when the song looped during it.
 bool vs_tick(VsModule* module);
 
+// Run the next VBlank tick or audio-interrupt wrap step and return how many VS_TIMEBASE_HZ ticks until the next event.
+uint32_t vs_step(VsModule* module, bool* looped);
+
 VsVoiceState vs_voice_state(const VsModule* module, int channel);
+
+// The waveform with sample number `number` (0 .. num_all_samples - 1), which is VsVoiceState.instrument.
+VsWaveform* vs_sample_waveform(const VsModule* module, int number);
+
+// The PCM of the waveform with sample number `number`: a single-cycle waveform or a sample, as the file holds it
+// (bytes, signed 8 bit). A waveform loops over its whole length; a sample plays once. False for a number outside the
+// list or an empty waveform.
+bool vs_sample_pcm(const VsModule* module, int number, const int8_t** data, uint32_t* length, bool* loops);
 
 // Edit API
 int vs_get_instrument_count(const VsModule* module);

@@ -59,9 +59,9 @@ typedef struct GmcPattern {
 
 typedef struct GmcSample {
     int8_t* data;
-    uint16_t length;
-    uint16_t loop_start;
-    uint16_t loop_length;
+    uint32_t length;
+    uint32_t loop_start;
+    uint32_t loop_length;
     uint16_t volume;
 } GmcSample;
 
@@ -94,7 +94,7 @@ typedef struct GmcChannel {
     uint16_t volume;
     bool active;
     bool play_pending;
-    bool muted;
+    bool stop_pending;
 } GmcChannel;
 
 struct GmcModule {
@@ -130,7 +130,6 @@ int gmc_subsong_count(const GmcModule* module);
 bool gmc_start(GmcModule* module, int subsong, NuadeVoices* voices);
 
 int gmc_channel_count(const GmcModule* module);
-void gmc_set_channel_mask(GmcModule* module, uint32_t mask);
 
 // One 50 Hz player tick; the voices carry the result. True when the song passed its loop point during the tick.
 bool gmc_tick(GmcModule* module);

@@ -31,6 +31,8 @@ namespace rePlayer
                     uint32_t overridePanning : 1;
                     uint32_t panning : 1;
                     uint32_t overridePlayer : 1;
+                    uint32_t overrideHighQuality : 1;
+                    uint32_t highQuality : 1;
                 };
             };
             uint32_t data[0];
@@ -92,7 +94,7 @@ namespace rePlayer
         };
 
     private:
-        ReplayNuade(NuadeSong* song1, NuadeSong* song2, const char* extension, Loader* loader);
+        ReplayNuade(NuadeSong* song1, NuadeSong* song2, const char* extension, Loader* loader, bool isHQ);
 
         void PreparePatterns();
 
@@ -120,11 +122,13 @@ namespace rePlayer
             int8_t argColumn;
         } m_patterns;
 
+        bool m_isHQ = false;
         bool m_hasLooped = false;
         uint32_t m_stereoSeparation = 100;
         static int32_t ms_stereoSeparation;
         static int32_t ms_surround;
         static int32_t ms_panning;
+        static int32_t ms_highQuality;
         static int32_t ms_patterns;
         static Array<std::pair<uint32_t, uint32_t>> ms_players;
         static std::string ms_uadePath;

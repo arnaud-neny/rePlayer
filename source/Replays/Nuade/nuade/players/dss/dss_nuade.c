@@ -85,7 +85,8 @@ static uint32_t dss_nuade_voice_info(void* user_data, NuadeVoiceInfo* out, uint3
 }
 
 static NuadeTrackerInfoResult dss_nuade_tracker_info(void* user_data, const NuadePosition* at) {
-    if ((int)at->order >= dss_get_num_positions((const DssModule*)user_data)) {
+    const int count = dss_get_num_positions((const DssModule*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -114,11 +115,34 @@ static NuadePatternCell dss_nuade_cell(const void* ctx, uint32_t order, uint32_t
 
 static uint32_t dss_nuade_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                         int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
-    if ((int)at->order >= dss_get_num_positions((const DssModule*)user_data)) {
+    const int count = dss_get_num_positions((const DssModule*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return 0;
     }
     return nuade_tracker_fill(at, DSS_NUADE_VOICES, DSS_NUADE_ROWS, channel, row_lo, row_hi, out, cap, dss_nuade_cell,
                               user_data);
+}
+
+static uint32_t dss_nuade_sample_count(void* user_data) {
+    return (uint32_t)dss_get_instrument_count((const DssModule*)user_data);
+}
+
+static bool dss_nuade_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const DssModule* module = (const DssModule*)user_data;
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!dss_instrument_pcm(module, (int)n, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    const char* name = dss_get_instrument_name(module, (int)n);
+    *out = (NuadeExportSample) { .index = n,
+                                 .name = name[0] != '\0' ? name : nullptr,
+                                 .data = data,
+                                 .frames = length,
+                                 .bits = 8,
+                                 .loop_start = loop_start,
+                                 .loop_frames = loop_length };
+    return true;
 }
 
 const NuadePlayer nuade_player_dss = {
@@ -137,6 +161,8 @@ const NuadePlayer nuade_player_dss = {
     .voice_info = dss_nuade_voice_info,
     .tracker_info = dss_nuade_tracker_info,
     .tracker_cells = dss_nuade_tracker_cells,
+    .sample_count = dss_nuade_sample_count,
+    .sample_get = dss_nuade_sample_get,
 };
 
 DssModule* dss_from_nuade(NuadeSong* song) {

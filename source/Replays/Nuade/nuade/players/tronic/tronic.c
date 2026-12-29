@@ -4,8 +4,10 @@
 #include <nuade/players/tronic.h>
 
 #include "nuade_base.h"
+#include "nuade_utils.h"
 #include "tronic_internal.h"
 #include <stdlib.h>
+#include <string.h>
 
 #define ENVELOPE_STAGE_BYTES 3
 #define ENVELOPE_END_POS 0x0F
@@ -25,7 +27,8 @@ static const int8_t* sample_pointer(TronicModule* module, int64_t at, uint16_t w
         module->overrun = true;
         return tronic_silence(module);
     }
-    return (const int8_t*)(module->data + at);
+    const uint8_t* base = module->play_data != nullptr ? module->play_data : module->data;
+    return (const int8_t*)(base + at);
 }
 
 static int64_t sample_start(TronicModule* module, uint8_t number) {
@@ -95,9 +98,9 @@ void tronic_sample_repeat(TronicModule* module, TronicVoice* voice, bool clear_f
         module->overrun = true;
         return;
     }
-    if (clear_first_word) {
-        module->data[start] = 0;
-        module->data[start + 1] = 0;
+    if (clear_first_word && module->play_data != nullptr) {
+        module->play_data[start] = 0;
+        module->play_data[start + 1] = 0;
     }
     voice->paula.lc = sample_pointer(module, start + (int16_t)instrument->loop_offset, instrument->loop_words);
 }
@@ -336,6 +339,12 @@ TronicPlayer* tronic_create(const uint8_t* data, size_t size) {
         free(player);
         return nullptr;
     }
+    player->module.play_data = nuade_paula_padded_copy(player->module.data, player->module.size);
+    if (player->module.play_data == nullptr) {
+        tronic_module_free(&player->module);
+        free(player);
+        return nullptr;
+    }
     return player;
 }
 
@@ -357,6 +366,9 @@ bool tronic_probe(const uint8_t* data, size_t size) {
 bool tronic_start(TronicPlayer* player, NuadeVoices* voices) {
     if (player == nullptr || voices == nullptr) {
         return false;
+    }
+    if (player->module.play_data != nullptr) {
+        memcpy(player->module.play_data, player->module.data, player->module.size);
     }
     TronicSong* song = &player->song;
     *song = (TronicSong) { .speed = TRONIC_DEFAULT_SPEED, .max_volume = TRONIC_FULL_VOLUME };
@@ -405,10 +417,73 @@ TronicVoiceState tronic_voice_state(const TronicPlayer* player, int voice) {
                                 .instrument = v->has_instrument ? v->instrument_number - 1 : -1 };
 }
 
-TronicCell tronic_pattern_cell(const TronicPlayer* player, int order, int voice, int row) {
+int tronic_instrument_count(const TronicPlayer* player) {
+    return (int)player->module.instrument_count;
+}
+
+// The bytes [at, at + bytes) of the module, 0 if they are not all inside it.
+static const int8_t* module_bytes(const TronicModule* module, int64_t at, uint32_t bytes) {
+    if (at < 0 || bytes == 0 || (uint64_t)at + bytes > module->size) {
+        return nullptr;
+    }
+    return (const int8_t*)(module->data + at);
+}
+
+bool tronic_instrument_pcm(const TronicPlayer* player, int index, const int8_t** data, uint32_t* length,
+                           uint32_t* loop_start, uint32_t* loop_length) {
     // The readers flag reads outside the file in the module they get; a copy keeps the player's own const.
     TronicModule module = player->module;
-    if (order < 0 || (unsigned)order * 2 >= module.sequence[voice].length || row < 0 || row >= TRONIC_ROWS) {
+    TronicInstrument instrument;
+    if (index < 0 || !tronic_instrument(&module, (unsigned)index + 1, &instrument) || instrument.length_words == 0) {
+        return false;
+    }
+    const uint32_t bytes = (uint32_t)instrument.length_words * 2;
+    *loop_start = 0;
+    *loop_length = 0;
+    if (instrument.is_sample) {
+        // The first part plays once, then the repeat: the same sample from loop_offset for loop_words.
+        const int64_t start = sample_start(&module, instrument.param);
+        *data = module_bytes(&module, start, bytes);
+        if (*data == nullptr) {
+            return false;
+        }
+        *length = bytes;
+        const int64_t repeat = (int64_t)(int16_t)instrument.loop_offset;
+        // a repeat of a word or less is the "no loop" of the Amiga
+        if (instrument.loop_words > 1 && repeat >= 0 && (uint64_t)repeat + instrument.loop_words * 2u <= bytes) {
+            *loop_start = (uint32_t)repeat;
+            *loop_length = (uint32_t)instrument.loop_words * 2;
+        }
+        return true;
+    }
+    // A waveform list: the note starts on the waveform of the first step (a jump first goes to the step it names) and
+    // the list moves on from there. The one exported is that first waveform, looped.
+    uint8_t pos = 0;
+    uint8_t waveform = tronic_instrument_byte(&module, &instrument, TronicField_Steps);
+    if (waveform == WAVEFORM_JUMP) {
+        pos = tronic_instrument_byte(&module, &instrument, TronicField_Steps + 1u);
+        waveform = tronic_instrument_byte(&module, &instrument, TronicField_Steps + pos);
+        if (waveform == WAVEFORM_JUMP) {
+            return false;
+        }
+    }
+    const int16_t offset = (int16_t)tronic_word(&module, module.waveform_index + 2u * waveform);
+    *data = module_bytes(&module, (int64_t)module.waveforms + offset, bytes);
+    if (*data == nullptr) {
+        return false;
+    }
+    *length = bytes;
+    *loop_length = bytes;
+    return true;
+}
+
+TronicCell tronic_pattern_cell(const TronicPlayer* player, int order, int voice, int row) {
+    if (player == nullptr || voice < 0 || voice >= TRONIC_VOICES || order < 0 || row < 0 || row >= TRONIC_ROWS) {
+        return (TronicCell) { 0 };
+    }
+    // The readers flag reads outside the file in the module they get; a copy keeps the player's own const.
+    TronicModule module = player->module;
+    if ((unsigned)order * 2 >= module.sequence[voice].length) {
         return (TronicCell) { 0 };
     }
     return tronic_pattern_row(&module, tronic_step(&module, voice, (unsigned)order * 2).pattern, (unsigned)row);

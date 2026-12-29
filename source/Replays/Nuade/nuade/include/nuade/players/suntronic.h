@@ -117,6 +117,7 @@ typedef struct SunModule {
 typedef struct SunVoice {
     uint32_t pattern;        // address of the next pattern item
     bool active;             // an instrument has started
+    bool foreign;            // A: the instrument is one the port does not model (see sun_instrument_in_table)
     SunInstrument inst;      // the instrument it plays
     int instrument;          // its index in the synth table, -1 before the first
     uint8_t last_instrument; // A: the last instrument byte; a note restarts it
@@ -159,7 +160,8 @@ struct SunPlayer {
     int8_t fade_step;      // A: added to the master volume every fade_reload + 1 ticks
     uint8_t fade_reload;
     int8_t fade_timer;
-    uint16_t seed[2]; // A: random morph
+    uint16_t seed[2];     // A: random morph
+    bool foreign_audible; // A: a voice with an unmodelled instrument had a volume
 };
 
 // True when the eagleplayer plays the module and this port reproduces it: the eagleplayer's check, a replayer build the
@@ -177,6 +179,12 @@ SunTickResult sun_tick(SunPlayer* player, NuadeVoices* voices);
 // "SUN-Tronic".
 const char* sun_format_name(const SunPlayer* player);
 SunVoiceState sun_voice_state(const SunPlayer* player, uint32_t voice);
+
+// The synth instruments (what sun_voice_state numbers) and the waveform one starts from, its first stored cycle (8
+// bit; the replayer loops it and morphs it towards the second). False for an instrument without a waveform.
+uint32_t sun_instrument_count(const SunPlayer* player);
+bool sun_instrument_pcm(const SunPlayer* player, uint32_t inst, const int8_t** data, uint32_t* frames,
+                        uint32_t* loop_start, uint32_t* loop_frames);
 
 // The player's state behind a song it opened; 0 when the song is another player's.
 SunPlayer* sun_from_nuade(NuadeSong* song);

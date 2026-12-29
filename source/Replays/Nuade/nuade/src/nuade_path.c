@@ -40,14 +40,14 @@ static size_t dir_length(const char* path) {
 // out = a[0..a_len) + b, or false with `out` empty when it does not fit.
 static bool concat(const char* a, size_t a_len, const char* b, char* out, size_t out_cap) {
     const size_t b_len = strlen(b);
-    if (a_len + b_len + 1 > out_cap) {
+    if (a_len >= out_cap || b_len >= out_cap - a_len) {
         out[0] = '\0';
         return false;
     }
-    if (a_len > 0) {
-        memcpy(out, a, a_len);
+    if (a_len > 0 && a != out) {
+        memmove(out, a, a_len);
     }
-    memcpy(out + a_len, b, b_len + 1);
+    memmove(out + a_len, b, b_len + 1);
     return true;
 }
 
@@ -66,6 +66,10 @@ const char* nuade_path_basename(const char* path) {
 
 bool nuade_path_parent(const char* path, char* out, size_t out_cap) {
     if (out == nullptr || out_cap == 0) {
+        return false;
+    }
+    if (path == nullptr) {
+        out[0] = '\0';
         return false;
     }
     const size_t len = dir_length(path);

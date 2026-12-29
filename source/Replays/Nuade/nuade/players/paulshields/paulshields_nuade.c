@@ -54,6 +54,14 @@ static void paulshields_metadata(void* user_data, const NuadeMetadataSink* sink)
     sink->set_tag(sink->ctx, NUADE_META_FORMAT, "Paul Shields");
 }
 
+#define PSH_GRID_TICKS 6 // voices run independently: display grid only
+
+static uint32_t paulshields_grid_ticks(void* user_data, uint32_t subsong) {
+    (void)user_data;
+    (void)subsong;
+    return PSH_GRID_TICKS;
+}
+
 static uint32_t paulshields_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_t cap) {
     const PshPlayer* player = (const PshPlayer*)user_data;
     const uint32_t count = cap < PSH_VOICES ? cap : PSH_VOICES;
@@ -62,6 +70,23 @@ static uint32_t paulshields_voice_info(void* user_data, NuadeVoiceInfo* out, uin
         out[i] = (NuadeVoiceInfo) { .note = v.note, .instrument = v.instrument };
     }
     return count;
+}
+
+static uint32_t paulshields_sample_count(void* user_data) {
+    return psh_sample_count((const PshPlayer*)user_data);
+}
+
+static bool paulshields_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const PshPlayer* player = (const PshPlayer*)user_data;
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!psh_sample_pcm(player, n, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = data, .frames = length, .bits = 8, .loop_start = loop_start, .loop_frames = loop_length
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_paulshields = {
@@ -77,6 +102,9 @@ const NuadePlayer nuade_player_paulshields = {
     .tick = paulshields_tick,
     .metadata = paulshields_metadata,
     .voice_info = paulshields_voice_info,
+    .grid_ticks = paulshields_grid_ticks,
+    .sample_count = paulshields_sample_count,
+    .sample_get = paulshields_sample_get,
 };
 
 PshPlayer* psh_from_nuade(NuadeSong* song) {

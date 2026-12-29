@@ -60,23 +60,27 @@ typedef struct SmReader {
     const uint8_t* data;
     size_t size;
     size_t pos;
+    bool eof;
 } SmReader;
 
 static void reader_init(SmReader* r, const uint8_t* data, size_t size) {
     r->data = data;
     r->size = size;
     r->pos = 0;
+    r->eof = false;
 }
 
 static bool reader_eof(const SmReader* r) {
     // Match NostalgicPlayer EndOfStream: only true when a read overshot the end,
     // NOT when we're exactly at the end after a complete read.
-    return r->pos > r->size;
+    return r->eof;
 }
 
 static uint8_t read_u8(SmReader* r) {
-    if (r->pos >= r->size)
+    if (r->pos >= r->size) {
+        r->eof = true;
         return 0;
+    }
     return r->data[r->pos++];
 }
 
@@ -91,14 +95,18 @@ static uint16_t read_b_u16(SmReader* r) {
 }
 
 static void reader_skip(SmReader* r, size_t count) {
-    r->pos += count;
-    if (r->pos > r->size)
+    if (count > r->size - r->pos) {
         r->pos = r->size;
+        r->eof = true;
+    } else {
+        r->pos += count;
+    }
 }
 
 static void read_string(SmReader* r, char* out, int max_len) {
     for (int i = 0; i < max_len; i++) {
         if (r->pos >= r->size) {
+            r->eof = true;
             out[i] = '\0';
             return;
         }
@@ -292,7 +300,7 @@ static bool load_module(SmModule* m, SmReader* r, SmModuleType type) {
             return false;
     }
 
-    if (m->step_num == 0)
+    if (m->step_num == 0 || (size_t)m->step_num * 16 > r->size - r->pos)
         return false;
 
     // Allocate step structures
@@ -320,6 +328,8 @@ static bool load_module(SmModule* m, SmReader* r, SmModuleType type) {
     }
 
     // Allocate tracks
+    if ((size_t)m->track_num * 48 > r->size - r->pos)
+        return false;
     m->tracks = (SmTrack**)calloc(m->track_num, sizeof(SmTrack*));
     if (!m->tracks)
         return false;
@@ -374,7 +384,7 @@ static bool load_module(SmModule* m, SmReader* r, SmModuleType type) {
 
 // InitializeSound
 
-static void initialize_sound(SmModule* m, int start_position) {
+static bool initialize_sound(SmModule* m, int start_position) {
     SmGlobalPlayingInfo* pi = &m->playing_info;
 
     pi->arp_count = 1;
@@ -415,8 +425,10 @@ static void initialize_sound(SmModule* m, int start_position) {
     if (pi->wave_tables)
         free(pi->wave_tables);
     pi->wave_tables = (int8_t*)calloc(SM_WAVE_REACH, 1);
+    if (!pi->wave_tables)
+        return false;
     pi->wave_tables_size = wave_table_size;
-    if (pi->wave_tables && m->wave_tables)
+    if (m->wave_tables)
         memcpy(pi->wave_tables, m->wave_tables, wave_table_size);
 
     // Reset mixer channels
@@ -424,6 +436,7 @@ static void initialize_sound(SmModule* m, int start_position) {
         memset(&m->channels[i], 0, sizeof(SmChannel));
         m->channels[i].sample_number = -1;
     }
+    return true;
 }
 
 // Period to frequency helper (for info only, not used in mixer)
@@ -1228,7 +1241,7 @@ static void sync_voice(SmModule* m, int voice) {
     }
     c->play_pending = false;
 
-    const bool silent = c->muted || c->period == 0;
+    const bool silent = c->period == 0;
     nuade_voice_set_pitch(m->voices, index, silent ? 0.0 : nuade_paula_period_hz(c->period));
     nuade_voice_set_volume(m->voices, index, silent ? 0.0f : (float)c->volume / 256.0f);
     nuade_voice_set_pan(m->voices, index, (voice == 0 || voice == 3) ? -1.0f : 1.0f);
@@ -1296,7 +1309,10 @@ SmModule* sm_create(const uint8_t* data, size_t size) {
         return nullptr;
     }
 
-    initialize_sound(m, 0);
+    if (!initialize_sound(m, 0)) {
+        sm_destroy(m);
+        return nullptr;
+    }
 
     return m;
 }
@@ -1347,21 +1363,12 @@ bool sm_start(SmModule* module, int subsong, NuadeVoices* voices) {
         return false;
 
     module->voices = voices;
-    initialize_sound(module, 0);
-    return true;
+    return initialize_sound(module, 0);
 }
 
 int sm_channel_count(const SmModule* module) {
     (void)module;
     return 4;
-}
-
-void sm_set_channel_mask(SmModule* module, uint32_t mask) {
-    if (!module)
-        return;
-
-    for (int i = 0; i < 4; i++)
-        module->channels[i].muted = ((mask >> i) & 1) == 0;
 }
 
 const char* sm_title(const SmModule* module) {
@@ -1462,6 +1469,21 @@ const char* sm_get_instrument_name(const SmModule* module, int inst) {
     if (!module->instruments[inst].is_synth)
         return module->instruments[inst].sample.name;
     return "";
+}
+
+bool sm_instrument_pcm(const SmModule* module, int inst, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                       uint32_t* loop_length) {
+    if (!module || inst < 0 || inst >= 15 || module->instruments[inst].is_synth)
+        return false;
+    const SmSampleInstrument* si = &module->instruments[inst].sample;
+    if (si->adr == NULL || si->length == 0)
+        return false;
+    *data = si->adr;
+    *length = si->length;
+    // a loop of 2 bytes is the "no loop" the player writes
+    *loop_start = si->loop_length > 2 ? si->loop_start : 0;
+    *loop_length = si->loop_length > 2 ? si->loop_length : 0;
+    return true;
 }
 
 float sm_get_instrument_param(const SmModule* module, int inst, const char* param) {

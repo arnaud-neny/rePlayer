@@ -159,7 +159,7 @@ typedef struct SampleRange {
     uint16_t len_words;
 } SampleRange;
 
-static SampleRange sample_range(const McmdModule* m, uint32_t at, uint16_t len_words) {
+static SampleRange sample_range(const McmdModule* m, uint64_t at, uint16_t len_words) {
     if (at <= m->size) {
         return (SampleRange) { .lc = (const int8_t*)m->data + at, .len_words = len_words };
     }
@@ -252,8 +252,8 @@ static void dma_off(McmdVoice* v) {
     v->dma_restart = true;
 }
 
-static SampleEntry sample_entry(const McmdModule* m, uint8_t number) {
-    const uint32_t at = m->samples + (uint32_t)number * SAMPLE_SIZE;
+static SampleEntry sample_entry(const McmdModule* m, uint32_t number) {
+    const uint32_t at = m->samples + number * SAMPLE_SIZE;
     return (SampleEntry) { .offset = mod_long(m, at + 0x12),
                            .length = mod_word(m, at + 0x16),
                            .loop_start = mod_word(m, at + 0x18),
@@ -264,10 +264,10 @@ static SampleEntry sample_entry(const McmdModule* m, uint8_t number) {
 
 static void load_sample(const McmdModule* m, McmdVoice* v, uint8_t number) {
     const SampleEntry e = sample_entry(m, number);
-    const SampleRange start = sample_range(m, m->sample_data + e.offset, e.length);
+    const SampleRange start = sample_range(m, (uint64_t)m->sample_data + e.offset, e.length);
     v->paula.lc = start.lc;
     v->paula.len_words = start.len_words;
-    const SampleRange loop = sample_range(m, m->sample_data + e.offset + e.loop_start, e.loop_length);
+    const SampleRange loop = sample_range(m, (uint64_t)m->sample_data + e.offset + e.loop_start, e.loop_length);
     v->loop = loop.lc;
     v->loop_length = loop.len_words;
 }
@@ -680,4 +680,31 @@ McmdVoiceState mcmd_voice_state(const McmdPlayer* player, int voice) {
     const McmdVoice* v = &player->song.voices[voice];
     return (McmdVoiceState) { .note = v->last_instrument >= 0 ? (v->note + v->note_transpose) & NOTE_MASK : -1,
                               .instrument = v->last_instrument };
+}
+
+int mcmd_sample_count(const McmdPlayer* player) {
+    const McmdModule* m = &player->module;
+    return (int)((m->sample_data - m->samples) / SAMPLE_SIZE);
+}
+
+bool mcmd_sample_pcm(const McmdPlayer* player, int n, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                     uint32_t* loop_length) {
+    const McmdModule* m = &player->module;
+    if (n < 0 || n >= mcmd_sample_count(player)) {
+        return false;
+    }
+    const SampleEntry e = sample_entry(m, (uint32_t)n);
+    const uint64_t start = (uint64_t)m->sample_data + e.offset;
+    const uint64_t bytes = 2u * (uint64_t)e.length;
+    if (bytes == 0 || start + bytes > m->size) {
+        return false;
+    }
+    *data = (const int8_t*)m->data + start;
+    *length = (uint32_t)bytes;
+    // the repeat is the part [loop_start, loop_start + 2 * loop_length) of the sample; one word or less is none
+    const uint64_t loop_bytes = 2u * (uint64_t)e.loop_length;
+    const bool loops = loop_bytes > 2 && (uint64_t)e.loop_start + loop_bytes <= bytes;
+    *loop_start = loops ? e.loop_start : 0;
+    *loop_length = loops ? (uint32_t)loop_bytes : 0;
+    return true;
 }

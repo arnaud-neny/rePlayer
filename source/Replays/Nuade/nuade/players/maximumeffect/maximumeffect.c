@@ -83,7 +83,6 @@ bool mxe_start(MxePlayer* player, uint32_t subsong, NuadeVoices* voices) {
     memset(player->voices, 0, sizeof(player->voices));
     uint32_t assigned = 0;
     for (uint32_t i = 0; i < MXE_VOICES; i++) {
-        player->song_end_initial[i] = record.voice_used[i];
         if (!record.voice_used[i]) {
             continue;
         }
@@ -95,7 +94,8 @@ bool mxe_start(MxePlayer* player, uint32_t subsong, NuadeVoices* voices) {
         MxeVoice* voice = &player->voices[hw];
         voice->shown_instrument = -1;
         voice->active = hw >= MXE_VOICES - assigned && hw < assigned;
-        voice->song_end_pending = player->song_end_initial[hw];
+        player->song_end_initial[hw] = voice->active;
+        voice->song_end_pending = voice->active;
         nuade_voice_stop(voices, hw);
     }
     return true;
@@ -368,4 +368,31 @@ uint32_t mxe_grid_ticks(const MxePlayer* player) {
 MxeVoiceState mxe_voice_state(const MxePlayer* player, int voice) {
     const MxeVoice* v = &player->voices[voice];
     return (MxeVoiceState) { .period = v->shown_period, .instrument = v->shown_instrument };
+}
+
+int mxe_instrument_count(const MxePlayer* player) {
+    return (int)player->samples.instrument_count;
+}
+
+bool mxe_instrument_pcm(const MxePlayer* player, int n, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                        uint32_t* loop_length) {
+    if (n < 0 || (uint32_t)n >= player->samples.instrument_count) {
+        return false;
+    }
+    const MxeInstrument instrument = mxe_instrument(&player->samples, (uint32_t)n);
+    const uint32_t bytes = 2u * instrument.length_words;
+    // length 0 plays 65536 words; one that leaves the file is not a sound the song can play
+    if (bytes == 0 || instrument.start > player->samples.size || bytes > player->samples.size - instrument.start) {
+        return false;
+    }
+    const uint32_t first = instrument.start & ~1u;
+    *data = (const int8_t*)(player->samples.bytes + first);
+    *length = bytes;
+    // the repeat is a second read of the sample file: it is a loop of the sound when it lies inside it
+    const uint32_t repeat = instrument.loop_start & ~1u;
+    const uint32_t repeat_bytes = 2u * instrument.loop_words;
+    const bool inside = repeat >= first && repeat_bytes > 2 && repeat - first + repeat_bytes <= bytes;
+    *loop_start = inside ? repeat - first : 0;
+    *loop_length = inside ? repeat_bytes : 0;
+    return true;
 }

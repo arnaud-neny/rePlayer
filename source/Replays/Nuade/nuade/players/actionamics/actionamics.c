@@ -431,12 +431,14 @@ static bool act_load_sample_info(ActModule* m, ActReader* r, long start_offset, 
         sample->arpeggio_list_number = (uint8_t)(sample->effect_length >> 8);
 
         sample->effect_speed = act_reader_read_b_u16(r);
+        sample->counter_init_value = sample->effect_speed;
         sample->effect_mode = act_reader_read_b_u16(r);
 
         extra->effect_increment_value = act_reader_read_b_i16(r);
         extra->effect_position = act_reader_read_b_i32(r);
         extra->effect_speed_counter = act_reader_read_b_u16(r);
         extra->already_taken = act_reader_read_b_u16(r) != 0;
+        sample->initial_extra = *extra;
 
         if (act_reader_eof(r))
             return false;
@@ -669,7 +671,10 @@ static void act_setup_note_and_sample(ActModule* m, ActVoiceInfo* vi) {
 
         vi->sample_number = (uint16_t)(sample - m->samples);
 
-        vi->sample_data = sample->sample_data;
+        const ActSampleExtra* extra = &m->sample_extras[vi->sample_number];
+        vi->sample_data = (sample->effect_mode != 0 && extra->modified_sample_data != nullptr)
+                              ? extra->modified_sample_data
+                              : sample->sample_data;
         vi->sample_data_size = sample->length * 2U;
         vi->sample_offset = 0;
         vi->sample_length = sample->length;
@@ -842,7 +847,10 @@ static void act_do_sample_number_list(ActModule* m, ActVoiceInfo* vi, ActChannel
                 else {
                     vi->sample_number = (uint16_t)sample_number;
 
-                    vi->sample_data = sample->sample_data;
+                    const ActSampleExtra* extra = &m->sample_extras[vi->sample_number];
+                    vi->sample_data = (sample->effect_mode != 0 && extra->modified_sample_data != nullptr)
+                                          ? extra->modified_sample_data
+                                          : sample->sample_data;
                     vi->sample_data_size = sample->length * 2U;
                     vi->sample_offset = 0;
                     vi->sample_loop_start = 0;
@@ -1334,13 +1342,21 @@ static void act_initialize_sound(ActModule* m, int sub_song) {
 
     for (int i = m->num_samples - 1; i >= 0; i--) {
         ActSample* sample = &m->samples[i];
+        ActSampleExtra* extra = &m->sample_extras[i];
+        int8_t* old_mod = extra->modified_sample_data;
+        *extra = sample->initial_extra;
+        extra->modified_sample_data = old_mod;
         if (sample->effect_mode != 0) {
-            if (m->sample_extras[i].modified_sample_data)
-                free(m->sample_extras[i].modified_sample_data);
+            if (extra->modified_sample_data) {
+                free(extra->modified_sample_data);
+                extra->modified_sample_data = nullptr;
+            }
             int len = sample->length * 2;
-            m->sample_extras[i].modified_sample_data = (int8_t*)malloc(len);
-            if (m->sample_extras[i].modified_sample_data && sample->sample_data)
-                memcpy(m->sample_extras[i].modified_sample_data, sample->sample_data, len);
+            if (len > 0 && sample->sample_data) {
+                extra->modified_sample_data = (int8_t*)malloc((size_t)len);
+                if (extra->modified_sample_data)
+                    memcpy(extra->modified_sample_data, sample->sample_data, (size_t)len);
+            }
         }
     }
 
@@ -1445,11 +1461,13 @@ static void act_sync_voice(ActModule* m, uint32_t index) {
 
     if (ch->play_pending) {
         ch->play_pending = false;
-        if (ch->sample_data != nullptr) {
+        if (ch->sample_data != nullptr && ch->sample_offset < ch->data_size) {
             // The head plays to the sample end, then the loop takes over from its own start
-            const uint32_t head = ch->sample_length < ch->data_size ? ch->sample_length : ch->data_size;
-            const NuadeSample sample = { .data = ch->sample_data, .format = NuadeSampleFormat_S8, .length = head };
-            nuade_voice_play(m->paula, index, &sample, ch->sample_offset);
+            const uint32_t avail = ch->data_size - ch->sample_offset;
+            const uint32_t head = ch->sample_length < avail ? ch->sample_length : avail;
+            const NuadeSample sample
+                = { .data = ch->sample_data + ch->sample_offset, .format = NuadeSampleFormat_S8, .length = head };
+            nuade_voice_play(m->paula, index, &sample, 0);
 
             if (ch->loop_length > 0 && ch->loop_start < ch->data_size) {
                 const uint32_t room = ch->data_size - ch->loop_start;
@@ -1463,6 +1481,33 @@ static void act_sync_voice(ActModule* m, uint32_t index) {
             }
         } else {
             nuade_voice_stop(m->paula, index);
+        }
+    }
+
+    if (ch->has_pending_sample) {
+        ch->has_pending_sample = false;
+        const bool has_loop = ch->has_pending_loop;
+        ch->has_pending_loop = false;
+        if (ch->pending_sample_data != nullptr && ch->pending_sample_length > 0) {
+            const uint32_t loop_len = has_loop ? ch->pending_loop_length : 0;
+            const NuadeSample queued = { .data = ch->pending_sample_data + ch->pending_sample_offset,
+                                         .format = NuadeSampleFormat_S8,
+                                         .length = ch->pending_sample_length,
+                                         .loop_start = 0,
+                                         .loop_length = loop_len };
+            nuade_voice_queue(m->paula, index, &queued);
+        }
+    } else if (ch->has_pending_loop) {
+        ch->has_pending_loop = false;
+        if (ch->sample_data != nullptr && ch->pending_loop_length > 0 && ch->pending_loop_start < ch->data_size) {
+            const uint32_t room = ch->data_size - ch->pending_loop_start;
+            const uint32_t length = ch->pending_loop_length < room ? ch->pending_loop_length : room;
+            const NuadeSample loop = { .data = ch->sample_data + ch->pending_loop_start,
+                                       .format = NuadeSampleFormat_S8,
+                                       .length = length,
+                                       .loop_start = 0,
+                                       .loop_length = length };
+            nuade_voice_queue(m->paula, index, &loop);
         }
     }
 
@@ -1683,6 +1728,24 @@ const char* act_get_sample_name(const ActModule* module, int samp) {
     return module->samples[samp].name;
 }
 
+bool act_sample_pcm(const ActModule* module, int samp, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                    uint32_t* loop_length) {
+    if (!module || samp < 0 || samp >= module->num_samples)
+        return false;
+    const ActSample* sample = &module->samples[samp];
+    if (sample->sample_data == nullptr || sample->length == 0)
+        return false;
+    *data = sample->sample_data;
+    *length = sample->length * 2U;
+    // the player loops from a loop length of 2 words on
+    const bool loops = sample->loop_length > 1 && sample->loop_start * 2U < *length;
+    *loop_start = loops ? sample->loop_start * 2U : 0;
+    *loop_length = loops ? sample->loop_length * 2U : 0;
+    if (*loop_start + *loop_length > *length)
+        *loop_length = *length - *loop_start;
+    return true;
+}
+
 // Display
 
 ActPosition act_position(const ActModule* module) {
@@ -1720,7 +1783,10 @@ ActCell act_pattern_cell(const ActModule* module, int position, int channel, int
             delay--;
             continue;
         }
-#define ACT_NEXT() (pos < size ? data[pos++] : (pos++, (uint8_t)0xff))
+        if (pos >= size) {
+            return (ActCell) { 0 };
+        }
+#define ACT_NEXT() (pos < size ? data[pos++] : (uint8_t)0xff)
         uint8_t b = ACT_NEXT();
         if ((b & 0x80) != 0) {
             delay = (uint8_t)~b;

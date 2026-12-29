@@ -61,6 +61,8 @@ struct NuadeSong {
     u32 loops;
     u32 repeat_count;
     f32 stereo_separation;
+    bool hq_mode;
+    NuadeVoiceInfo* tag_info; // scratch for tagging started sounds with their instrument, voice_count long
 
     // The scan behind the row grid (NuadePlayer.grid_ticks) and the subsong it was made for.
     NuadeScan* grid_scan;
@@ -159,6 +161,7 @@ static void free_song(NuadeSong* song) {
     free_meter_buffers(song);
     nuade_viz_destroy(song->viz);
     nuade_mixer_destroy(song->voices);
+    free(song->tag_info);
     free(song->tags);
     free(song->instruments);
     free(song->path);
@@ -270,7 +273,9 @@ NuadeSongResult nuade_open_ex(const NuadeOpenParams* params) {
     }
 
     song->io = io;
-    const NuadeSongSource source = { .data = song->data, .size = song->size, .path = song->path, .io = io };
+    song->hq_mode = params->hq_mode;
+    const NuadeSongSource source
+        = { .data = song->data, .size = song->size, .path = song->path, .io = io, .hq_mode = params->hq_mode };
     const NuadePlayerOpenResult opened = song->player->open(&source);
     if (opened.user_data == nullptr) {
         NuadeSongResult result = { 0 };
@@ -290,7 +295,8 @@ NuadeSongResult nuade_open_ex(const NuadeOpenParams* params) {
 
     if (song->player->tick != nullptr) {
         if (song->info.timebase_hz != 0) {
-            song->voices = nuade_mixer_create(song->info.voice_count);
+            song->voices
+                = nuade_mixer_create(song->info.voice_count, song->info.display_voices, !song->info.player_mutes);
         }
         if (song->voices == nullptr) {
             NuadeSongResult result = fail(song->info.timebase_hz ? NuadeStatus_OutOfMemory : NuadeStatus_InvalidData,
@@ -363,16 +369,21 @@ bool nuade_start(NuadeSong* song, uint32_t subsong, uint32_t sample_rate) {
         song->frames_until_tick = 0;
     }
     song->ticks_run = 0;
-    song->ended = false;
-    song->subsong = subsong;
-    song->sample_rate = sample_rate;
     song->position = 0;
     song->loops = 0;
     nuade_viz_reset(song->viz);
     if (song->trace != nullptr) {
         nuade_trace_reset(song->trace, sample_rate);
     }
-    return song->player->start(song->user_data, subsong, sample_rate, song->voices);
+    if (!song->player->start(song->user_data, subsong, sample_rate, song->voices)) {
+        song->sample_rate = 0;
+        song->ended = true;
+        return false;
+    }
+    song->subsong = subsong;
+    song->sample_rate = sample_rate;
+    song->ended = false;
+    return true;
 }
 
 // A tick that returns no frames to mix is fine (several steps at one instant), but a player that never advances time
@@ -388,6 +399,20 @@ static NuadeGridClock grid_clock(const NuadeSong* song) {
     }
     return (NuadeGridClock) { .ticks_per_row = player->grid_ticks(song->user_data, song->subsong),
                               .ticks_run = song->ticks_run };
+}
+
+// After a tick, while an instrument is muted: the sounds the tick started belong to the instrument their voice reports.
+static void tag_started_sounds(NuadeSong* song) {
+    if (song->player->voice_info == nullptr || song->info.player_mutes
+        || !nuade_mixer_has_instrument_mutes(song->voices)) {
+        return;
+    }
+    const u32 count = song->info.voice_count;
+    for (u32 i = 0; i < count; i++) {
+        song->tag_info[i] = (NuadeVoiceInfo) { .note = -1, .instrument = -1 };
+    }
+    song->player->voice_info(song->user_data, song->tag_info, count);
+    nuade_mixer_tag_starts(song->voices, song->tag_info, count);
 }
 
 static NuadeRenderResult render_ticked(NuadeSong* song, float* stereo, float* const* voices, uint32_t frames) {
@@ -407,15 +432,15 @@ static NuadeRenderResult render_ticked(NuadeSong* song, float* stereo, float* co
             }
             const NuadeTickResult tick = song->player->tick(song->user_data, song->voices);
             song->ticks_run++;
+            tag_started_sounds(song);
             nuade_viz_record(song->viz, song->position + result.frames, song->player, song->user_data,
                              song->own_display ? nullptr : song->voices, grid_clock(song));
             if (tick.flags & NuadeTick_Looped) {
                 song->ticks_run = 0; // the grid is one pass of the song
-            }
-            if (tick.flags & NuadeTick_Looped) {
                 result.flags |= NuadeRenderFlags_Looped;
                 // rePlayer begin
-//                 if (++song->loops == song->repeat_count) {
+//                 song->loops++;
+//                 if (song->repeat_count != 0 && song->loops >= song->repeat_count) {
 //                     song->ended = true;
 //                     result.flags |= NuadeRenderFlags_Ended;
 //                     break;
@@ -470,11 +495,18 @@ static NuadeRenderResult render_raw_sliced(NuadeSong* song, float* stereo, float
             = song->player->render_raw(song->user_data, stereo + (size_t)total.frames * 2, slice_voices, count);
         total.frames += slice.frames;
         total.flags |= slice.flags;
-        if ((slice.flags & NuadeRenderFlags_Looped) && ++song->loops == song->repeat_count) {
-            song->ended = true;
-            total.flags |= NuadeRenderFlags_Ended;
+        if (slice.flags & NuadeRenderFlags_Looped) {
+            song->loops++;
+            if (song->repeat_count != 0 && song->loops >= song->repeat_count) {
+                song->ended = true;
+                total.flags |= NuadeRenderFlags_Ended;
+            }
         }
-        if ((slice.flags & NuadeRenderFlags_Ended) || slice.frames < count) {
+        if (slice.flags & NuadeRenderFlags_Ended) {
+            song->ended = true;
+            break;
+        }
+        if (slice.frames < count) {
             break;
         }
     }
@@ -506,8 +538,8 @@ static float* const* meter_buffers(NuadeSong* song, u32 frames) {
 }
 
 // Stereo separation for a self-rendering player, on its finished mix: keeps the mid (L + R) and scales the side
-// (L - R). For voices panned hard left or right this is the same as scaling their pans, as the mixer does.
-static void narrow_stereo(float* stereo, u32 frames, f32 separation) {
+// (L - R). This is the same as scaling every voice's pan, as the mixer does.
+static void apply_separation(float* stereo, u32 frames, f32 separation) {
     if (separation == 1.0f) {
         return;
     }
@@ -520,7 +552,7 @@ static void narrow_stereo(float* stereo, u32 frames, f32 separation) {
 }
 
 NuadeRenderResult nuade_render(NuadeSong* song, float* stereo, float* const* voices, uint32_t frames) {
-    if (song == nullptr || stereo == nullptr || song->ended) {
+    if (song == nullptr || stereo == nullptr || song->ended || song->sample_rate == 0) {
         return (NuadeRenderResult) { .frames = 0, .flags = NuadeRenderFlags_Ended };
     }
     float* const* metered = voices;
@@ -533,7 +565,7 @@ NuadeRenderResult nuade_render(NuadeSong* song, float* stereo, float* const* voi
         result = render_ticked(song, stereo, metered, frames);
     } else {
         result = render_raw_sliced(song, stereo, metered, frames);
-        narrow_stereo(stereo, result.frames, song->stereo_separation);
+        apply_separation(stereo, result.frames, song->stereo_separation);
         if (result.frames != 0) {
             // A self-rendering player is stamped once per call; its state is read after the call.
             nuade_viz_record(song->viz, song->position, song->player, song->user_data, nullptr, (NuadeGridClock) { 0 });
@@ -807,8 +839,12 @@ NuadeScan* nuade_scan(const NuadeSong* song, uint32_t subsong, uint32_t sample_r
     if (song == nullptr || song->voices == nullptr || subsong >= song->info.subsong_count || sample_rate == 0) {
         return nullptr;
     }
-    const NuadeOpenParams params
-        = { .path = song->path, .data = song->data, .size = song->size, .io = song->io, .player = song->player };
+    const NuadeOpenParams params = { .path = song->path,
+                                     .data = song->data,
+                                     .size = song->size,
+                                     .io = song->io,
+                                     .player = song->player,
+                                     .hq_mode = song->hq_mode };
     const NuadeSongResult copy = nuade_open_ex(&params);
     NuadeScan* scan = (NuadeScan*)calloc(1, sizeof(NuadeScan));
     NuadeVoiceInfo* info = (NuadeVoiceInfo*)calloc(song->info.display_voices, sizeof(NuadeVoiceInfo));
@@ -885,7 +921,7 @@ void nuade_set_repeat_count(NuadeSong* song, uint32_t count) {
 }
 
 bool nuade_set_stereo_separation(NuadeSong* song, float separation) {
-    if (song == nullptr || !(separation >= 0.0f && separation <= 1.0f)) {
+    if (song == nullptr || !(separation >= 0.0f && separation <= 2.0f)) {
         return false;
     }
     song->stereo_separation = separation;
@@ -893,6 +929,45 @@ bool nuade_set_stereo_separation(NuadeSong* song, float separation) {
         nuade_mixer_set_separation(song->voices, separation);
     }
     return true;
+}
+
+bool nuade_set_hq_mode(NuadeSong* song, bool enabled) {
+    if (song == nullptr || song->player->set_hq_mode == nullptr) {
+        return false;
+    }
+    if (!song->player->set_hq_mode(song->user_data, enabled)) {
+        return false;
+    }
+    song->hq_mode = enabled;
+    return true;
+}
+
+bool nuade_mute_voice(NuadeSong* song, uint32_t voice, bool mute) {
+    if (song == nullptr || song->voices == nullptr || (song->own_display && !song->info.player_mutes)) {
+        return false;
+    }
+    return nuade_mixer_set_muted(song->voices, voice, mute);
+}
+
+bool nuade_mute_instrument(NuadeSong* song, uint32_t instrument, bool mute) {
+    const bool framework_tags = song != nullptr && song->player->voice_info != nullptr && !song->own_display;
+    if (song == nullptr || song->voices == nullptr || !(framework_tags || song->info.player_mutes)) {
+        return false;
+    }
+    if (mute && framework_tags && song->tag_info == nullptr) {
+        song->tag_info
+            = (NuadeVoiceInfo*)calloc(song->info.voice_count ? song->info.voice_count : 1, sizeof(NuadeVoiceInfo));
+        if (song->tag_info == nullptr) {
+            return false;
+        }
+    }
+    return nuade_mixer_set_instrument_muted(song->voices, instrument, mute);
+}
+
+void nuade_mute_clear(NuadeSong* song) {
+    if (song != nullptr && song->voices != nullptr) {
+        nuade_mixer_clear_mutes(song->voices);
+    }
 }
 
 const char* nuade_meta(const NuadeSong* song, const char* key) {
@@ -919,4 +994,21 @@ const char* nuade_instrument_name(const NuadeSong* song, uint32_t n, uint32_t* i
         *index = song->instruments[n].index;
     }
     return song->instruments[n].name;
+}
+
+bool nuade_samples_supported(const NuadeSong* song) {
+    return song != nullptr && song->player->sample_count != nullptr && song->player->sample_get != nullptr;
+}
+
+uint32_t nuade_sample_count(NuadeSong* song) {
+    return nuade_samples_supported(song) ? song->player->sample_count(song->user_data) : 0;
+}
+
+bool nuade_sample_get(NuadeSong* song, uint32_t n, NuadeExportSample* out) {
+    if (out == nullptr || !nuade_samples_supported(song) || n >= song->player->sample_count(song->user_data)) {
+        return false;
+    }
+    *out = (NuadeExportSample) { 0 };
+    return song->player->sample_get(song->user_data, n, out) && out->data != nullptr && out->frames != 0
+           && (out->bits == 8 || out->bits == 16);
 }

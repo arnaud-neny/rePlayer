@@ -54,10 +54,7 @@ static void soundmon_metadata(void* user_data, const NuadeMetadataSink* sink) {
         sink->set_tag(sink->ctx, NUADE_META_TITLE, sm_title(module));
     }
     for (uint32_t i = 0; i < SOUNDMON_INSTRUMENTS; i++) {
-        const char* name = sm_get_instrument_name(module, (int)i);
-        if (name[0] != '\0') {
-            sink->add_instrument(sink->ctx, i, name);
-        }
+        sink->add_instrument(sink->ctx, i, sm_get_instrument_name(module, (int)i));
     }
 }
 
@@ -78,7 +75,8 @@ static uint32_t soundmon_voice_info(void* user_data, NuadeVoiceInfo* out, uint32
     const SmPosition p = sm_position(module);
     const uint32_t n = cap < SOUNDMON_NUADE_VOICES ? cap : SOUNDMON_NUADE_VOICES;
     for (uint32_t i = 0; i < n; i++) {
-        const SmVoiceState v = sm_voice_state(module, (int)i);
+        // SoundMon's voice n plays on Paula channel 3 - n
+        const SmVoiceState v = sm_voice_state(module, (int)(SOUNDMON_NUADE_VOICES - 1 - i));
         out[i] = (NuadeVoiceInfo) { .note = v.note != 0 ? v.note + SOUNDMON_NOTE_BASE : -1,
                                     .instrument = v.instrument != 0 ? v.instrument - 1 : -1,
                                     .order = (uint32_t)p.step,
@@ -88,7 +86,8 @@ static uint32_t soundmon_voice_info(void* user_data, NuadeVoiceInfo* out, uint32
 }
 
 static NuadeTrackerInfoResult soundmon_tracker_info(void* user_data, const NuadePosition* at) {
-    if ((int)at->order >= sm_step_count((const SmModule*)user_data)) {
+    const int count = sm_step_count((const SmModule*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -103,7 +102,9 @@ static NuadeTrackerInfoResult soundmon_tracker_info(void* user_data, const Nuade
 
 static NuadePatternCell soundmon_cell(const void* ctx, uint32_t order, uint32_t channel, uint32_t row) {
     NuadePatternCell cell = nuade_cell_empty();
-    const SmCell c = sm_pattern_cell((const SmModule*)ctx, (int)order, (int)channel, (int)row);
+    // SoundMon's voice n plays on Paula channel 3 - n (matching soundmon_voice_info and sync_voice).
+    const int voice = (int)(SOUNDMON_NUADE_VOICES - 1 - channel);
+    const SmCell c = sm_pattern_cell((const SmModule*)ctx, (int)order, voice, (int)row);
     if (c.note != 0) {
         cell.value[0] = c.note + SOUNDMON_NOTE_BASE;
     }
@@ -119,8 +120,34 @@ static NuadePatternCell soundmon_cell(const void* ctx, uint32_t order, uint32_t 
 
 static uint32_t soundmon_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                        int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
+    const int count = sm_step_count((const SmModule*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
+        return 0;
+    }
     return nuade_tracker_fill(at, SOUNDMON_NUADE_VOICES, SM_ROWS, channel, row_lo, row_hi, out, cap, soundmon_cell,
                               user_data);
+}
+
+static uint32_t soundmon_sample_count(void* user_data) {
+    (void)user_data;
+    return SOUNDMON_INSTRUMENTS;
+}
+
+static bool soundmon_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const SmModule* module = (const SmModule*)user_data;
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!sm_instrument_pcm(module, (int)n, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    *out = (NuadeExportSample) { .index = n,
+                                 .name = sm_get_instrument_name(module, (int)n),
+                                 .data = data,
+                                 .frames = length,
+                                 .bits = 8,
+                                 .loop_start = loop_start,
+                                 .loop_frames = loop_length };
+    return true;
 }
 
 const NuadePlayer nuade_player_soundmon = {
@@ -139,6 +166,8 @@ const NuadePlayer nuade_player_soundmon = {
     .voice_info = soundmon_voice_info,
     .tracker_info = soundmon_tracker_info,
     .tracker_cells = soundmon_tracker_cells,
+    .sample_count = soundmon_sample_count,
+    .sample_get = soundmon_sample_get,
 };
 
 SmModule* sm_from_nuade(NuadeSong* song) {

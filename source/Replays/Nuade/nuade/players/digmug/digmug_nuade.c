@@ -28,6 +28,12 @@ static NuadePlayerOpenResult digmug_open(const NuadeSongSource* source) {
         snprintf(result.error.message, sizeof(result.error.message), "not a valid Digital Mugician module");
         return result;
     }
+    if (!dm_set_hq_mode(module, source->hq_mode)) {
+        dm_destroy(module);
+        result.error.status = NuadeStatus_OutOfMemory;
+        snprintf(result.error.message, sizeof(result.error.message), "out of memory");
+        return result;
+    }
     DigmugNuade* state = (DigmugNuade*)calloc(1, sizeof(DigmugNuade));
     if (state == nullptr) {
         dm_destroy(module);
@@ -105,12 +111,14 @@ static uint32_t digmug_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_t
 
 static NuadeTrackerInfoResult digmug_tracker_info(void* user_data, const NuadePosition* at) {
     const DmModule* module = digmug_module(user_data);
-    if ((int)at->order >= dm_position_count(module)) {
+    const int count = dm_position_count(module);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
+    const uint32_t rows = (at->rows != 0 && at->rows <= DIGMUG_TRACK_ROWS) ? at->rows : DIGMUG_TRACK_ROWS;
     return (NuadeTrackerInfoResult) { .valid = true,
                                       .info = { .channels = (uint32_t)dm_channel_count(module),
-                                                .rows = at->rows != 0 ? at->rows : DIGMUG_TRACK_ROWS,
+                                                .rows = rows,
                                                 .column_count = 4,
                                                 .columns = { { "note", NuadeColumn_Note, 3, DIGMUG_OCTAVE_SHIFT },
                                                              { "inst", NuadeColumn_Hex, 2 },
@@ -137,11 +145,33 @@ static NuadePatternCell digmug_cell(const void* ctx, uint32_t order, uint32_t ch
 static uint32_t digmug_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                      int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
     const DmModule* module = digmug_module(user_data);
-    if ((int)at->order >= dm_position_count(module)) {
+    const int count = dm_position_count(module);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return 0;
     }
-    return nuade_tracker_fill(at, (uint32_t)dm_channel_count(module), at->rows != 0 ? at->rows : DIGMUG_TRACK_ROWS,
-                              channel, row_lo, row_hi, out, cap, digmug_cell, module);
+    const uint32_t rows = (at->rows != 0 && at->rows <= DIGMUG_TRACK_ROWS) ? at->rows : DIGMUG_TRACK_ROWS;
+    return nuade_tracker_fill(at, (uint32_t)dm_channel_count(module), rows, channel, row_lo, row_hi, out, cap,
+                              digmug_cell, module);
+}
+
+static uint32_t digmug_sample_count(void* user_data) {
+    return (uint32_t)dm_get_instrument_count(digmug_module(user_data));
+}
+
+static bool digmug_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!dm_instrument_pcm(digmug_module(user_data), (int)n, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = data, .frames = length, .bits = 8, .loop_start = loop_start, .loop_frames = loop_length
+    };
+    return true;
+}
+
+static bool digmug_set_hq_mode(void* user_data, bool enabled) {
+    return dm_set_hq_mode(((DigmugNuade*)user_data)->module, enabled);
 }
 
 const NuadePlayer nuade_player_digmug = {
@@ -160,6 +190,9 @@ const NuadePlayer nuade_player_digmug = {
     .voice_info = digmug_voice_info,
     .tracker_info = digmug_tracker_info,
     .tracker_cells = digmug_tracker_cells,
+    .sample_count = digmug_sample_count,
+    .sample_get = digmug_sample_get,
+    .set_hq_mode = digmug_set_hq_mode,
 };
 
 DmModule* dm_from_nuade(NuadeSong* song) {

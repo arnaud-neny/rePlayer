@@ -94,6 +94,15 @@ typedef struct ActInstrument {
     uint8_t release_speed;
 } ActInstrument;
 
+typedef struct ActSampleExtra {
+    int8_t* modified_sample_data;
+
+    int16_t effect_increment_value;
+    int32_t effect_position;
+    uint16_t effect_speed_counter;
+    bool already_taken;
+} ActSampleExtra;
+
 typedef struct ActSample {
     char name[33];
     uint16_t length;
@@ -108,16 +117,8 @@ typedef struct ActSample {
     uint16_t effect_mode;
 
     uint16_t counter_init_value;
+    ActSampleExtra initial_extra;
 } ActSample;
-
-typedef struct ActSampleExtra {
-    int8_t* modified_sample_data;
-
-    int16_t effect_increment_value;
-    int32_t effect_position;
-    uint16_t effect_speed_counter;
-    bool already_taken;
-} ActSampleExtra;
 
 typedef struct ActSinglePositionInfo {
     uint8_t track_number;
@@ -302,6 +303,9 @@ bool act_tick(ActModule* module);
 // Sample names, for display.
 int act_get_sample_count(const ActModule* module);
 const char* act_get_sample_name(const ActModule* module, int samp);
+// The PCM of a sample as the song loads it, in bytes. False for an empty sample.
+bool act_sample_pcm(const ActModule* module, int samp, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                    uint32_t* loop_length);
 
 ActPosition act_position(const ActModule* module);
 ActVoiceState act_voice_state(const ActModule* module, int voice);

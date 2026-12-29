@@ -224,8 +224,15 @@ bool hh_start(HhPlayer* player, int subsong, NuadeVoices* voices);
 
 HhTickResult hh_tick(HhPlayer* player, NuadeVoices* voices);
 
-// Ticks per sequencer step of the running subsong.
+// The records of the sample table, and the PCM of one (`n` is the sample number the frequency sequences use). False for
+// a record that has no PCM inside the module (empty, or a sample pack).
+uint32_t hh_sample_count(const HhPlayer* player);
+bool hh_sample_pcm(const HhPlayer* player, uint32_t n, const int8_t** data, uint32_t* frames, uint32_t* loop_start,
+                   uint32_t* loop_frames);
+
+// Ticks per sequencer step of the running subsong, or of a specific subsong (0-based; 0 when out of range).
 int hh_speed(const HhPlayer* player);
+int hh_subsong_speed(const HhPlayer* player, int subsong);
 
 HhVoiceState hh_voice_state(const HhPlayer* player, int voice);
 

@@ -89,7 +89,8 @@ static uint32_t instereo1_voice_info(void* user_data, NuadeVoiceInfo* out, uint3
 
 static NuadeTrackerInfoResult instereo1_tracker_info(void* user_data, const NuadePosition* at) {
     const Is1Module* module = (const Is1Module*)user_data;
-    if ((int)at->order >= is1_position_count(module)) {
+    const int count = is1_position_count(module);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -126,9 +127,30 @@ static NuadePatternCell instereo1_cell(const void* ctx, uint32_t order, uint32_t
 
 static uint32_t instereo1_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                         int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
-    const uint32_t rows = at->rows != 0 ? at->rows : (uint32_t)is1_default_rows((const Is1Module*)user_data);
+    const Is1Module* module = (const Is1Module*)user_data;
+    const int count = is1_position_count(module);
+    if (count <= 0 || at->order >= (uint32_t)count) {
+        return 0;
+    }
+    const uint32_t rows = at->rows != 0 ? at->rows : (uint32_t)is1_default_rows(module);
     return nuade_tracker_fill(at, INSTEREO1_NUADE_VOICES, rows, channel, row_lo, row_hi, out, cap, instereo1_cell,
                               user_data);
+}
+
+static uint32_t instereo1_sample_count(void* user_data) {
+    return (uint32_t)is1_instrument_count((const Is1Module*)user_data);
+}
+
+static bool instereo1_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!is1_instrument_pcm((const Is1Module*)user_data, (int)n, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = data, .frames = length, .bits = 8, .loop_start = loop_start, .loop_frames = loop_length
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_instereo1 = {
@@ -147,6 +169,8 @@ const NuadePlayer nuade_player_instereo1 = {
     .voice_info = instereo1_voice_info,
     .tracker_info = instereo1_tracker_info,
     .tracker_cells = instereo1_tracker_cells,
+    .sample_count = instereo1_sample_count,
+    .sample_get = instereo1_sample_get,
 };
 
 Is1Module* is1_from_nuade(NuadeSong* song) {

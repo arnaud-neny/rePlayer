@@ -52,10 +52,7 @@ static void amos_nuade_metadata(void* user_data, const NuadeMetadataSink* sink) 
         sink->set_tag(sink->ctx, NUADE_META_TITLE, amos_title(player));
     }
     for (int i = 0; i < AMOS_SAMPLES; i++) {
-        const char* name = amos_sample_name(player, i);
-        if (name[0] != '\0') {
-            sink->add_instrument(sink->ctx, (uint32_t)i, name);
-        }
+        sink->add_instrument(sink->ctx, (uint32_t)i, amos_sample_name(player, i));
     }
 }
 
@@ -84,7 +81,8 @@ static uint32_t amos_nuade_voice_info(void* user_data, NuadeVoiceInfo* out, uint
 }
 
 static NuadeTrackerInfoResult amos_nuade_tracker_info(void* user_data, const NuadePosition* at) {
-    if ((int)at->order >= amos_order_count((const AmosPlayer*)user_data)) {
+    const int count = amos_order_count((const AmosPlayer*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -115,11 +113,34 @@ static NuadePatternCell amos_nuade_cell(const void* ctx, uint32_t order, uint32_
 
 static uint32_t amos_nuade_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                          int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
-    if ((int)at->order >= amos_order_count((const AmosPlayer*)user_data)) {
+    const int count = amos_order_count((const AmosPlayer*)user_data);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return 0;
     }
     return nuade_tracker_fill(at, AMOS_VOICES, AMOS_ROWS, channel, row_lo, row_hi, out, cap, amos_nuade_cell,
                               user_data);
+}
+
+static uint32_t amos_nuade_sample_count(void* user_data) {
+    return (uint32_t)amos_sample_count((const AmosPlayer*)user_data);
+}
+
+static bool amos_nuade_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const AmosPlayer* player = (const AmosPlayer*)user_data;
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!amos_sample_pcm(player, (int)n, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    const char* name = amos_sample_name(player, (int)n);
+    *out = (NuadeExportSample) { .index = n,
+                                 .name = name[0] != '\0' ? name : nullptr,
+                                 .data = data,
+                                 .frames = length,
+                                 .bits = 8,
+                                 .loop_start = loop_start,
+                                 .loop_frames = loop_length };
+    return true;
 }
 
 const NuadePlayer nuade_player_amos = {
@@ -138,6 +159,8 @@ const NuadePlayer nuade_player_amos = {
     .voice_info = amos_nuade_voice_info,
     .tracker_info = amos_nuade_tracker_info,
     .tracker_cells = amos_nuade_tracker_cells,
+    .sample_count = amos_nuade_sample_count,
+    .sample_get = amos_nuade_sample_get,
 };
 
 AmosPlayer* amos_from_nuade(NuadeSong* song) {

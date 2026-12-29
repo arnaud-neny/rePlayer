@@ -267,11 +267,12 @@ static bool find_sub_song_info(const uint8_t* buf, int buf_len, long module_leng
     if (index >= (buf_len - 3))
         return false;
 
-    uint32_t global_offset = (uint32_t)(((buf[index + 2] << 8) | buf[index + 3]) + index + 2);
+    int64_t global_off = (int64_t)(int16_t)((buf[index + 2] << 8) | buf[index + 3]) + index + 2;
     index += 4;
 
-    if (global_offset >= (uint32_t)module_length)
+    if (global_off < 0 || global_off >= module_length)
         return false;
+    uint32_t global_offset = (uint32_t)global_off;
 
     // Find where the sub-song is initialized
     for (; index < (buf_len - 12); index += 2) {
@@ -287,10 +288,12 @@ static bool find_sub_song_info(const uint8_t* buf, int buf_len, long module_leng
     if (index >= (buf_len - 12))
         return false;
 
-    *sub_song_offset
-        = global_offset + (uint32_t)((buf[index + 10] << 8) | buf[index + 11]) + AMIGA_EXECUTABLE_HUNK_SIZE;
-
-    return *sub_song_offset < (uint32_t)module_length;
+    uint64_t sub_off
+        = (uint64_t)global_offset + (uint32_t)((buf[index + 10] << 8) | buf[index + 11]) + AMIGA_EXECUTABLE_HUNK_SIZE;
+    if (sub_off >= (uint64_t)module_length)
+        return false;
+    *sub_song_offset = (uint32_t)sub_off;
+    return true;
 }
 
 static bool find_instrument_and_arpeggio_offsets(const uint8_t* buf, int buf_len, long module_length,
@@ -304,8 +307,11 @@ static bool find_instrument_and_arpeggio_offsets(const uint8_t* buf, int buf_len
             if (buf[index + 3] == 0x82) {
                 for (; index < (buf_len - 4); index += 2) {
                     if ((buf[index] == 0x49) && (buf[index + 1] == 0xfa)) {
-                        *instr_offset = (uint32_t)(((buf[index + 2] << 8) | buf[index + 3]) + index + 2)
-                                        + AMIGA_EXECUTABLE_HUNK_SIZE;
+                        int64_t off = (int64_t)(int16_t)((buf[index + 2] << 8) | buf[index + 3]) + index + 2
+                                      + AMIGA_EXECUTABLE_HUNK_SIZE;
+                        if (off < 0 || off >= module_length)
+                            return false;
+                        *instr_offset = (uint32_t)off;
                         break;
                     }
                 }
@@ -314,8 +320,11 @@ static bool find_instrument_and_arpeggio_offsets(const uint8_t* buf, int buf_len
             if (buf[index + 3] == 0x80) {
                 for (; index < (buf_len - 4); index += 2) {
                     if ((buf[index] == 0x49) && (buf[index + 1] == 0xfa)) {
-                        *arp_offset = (uint32_t)(((buf[index + 2] << 8) | buf[index + 3]) + index + 2)
+                        int64_t off = (int64_t)(int16_t)((buf[index + 2] << 8) | buf[index + 3]) + index + 2
                                       + AMIGA_EXECUTABLE_HUNK_SIZE;
+                        if (off < 0 || off >= module_length)
+                            return false;
+                        *arp_offset = (uint32_t)off;
                         break;
                     }
                 }
@@ -383,12 +392,12 @@ static uint32_t* load_sub_song_info(RkReader* r, int* num_sub_songs, uint32_t su
 
     for (int i = 0; i < count; i++) {
         for (int j = 0; j < 4; j++) {
-            offsets[i * 4 + j] = reader_read_b_u32(r) + AMIGA_EXECUTABLE_HUNK_SIZE;
-
-            if (offsets[i * 4 + j] >= module_length) {
+            uint64_t off = (uint64_t)reader_read_b_u32(r) + AMIGA_EXECUTABLE_HUNK_SIZE;
+            if (off >= module_length) {
                 *num_sub_songs = i;
                 return offsets;
             }
+            offsets[i * 4 + j] = (uint32_t)off;
         }
 
         if (reader_eof(r)) {
@@ -541,7 +550,9 @@ static bool load_tracks(RkModule* m, RkReader* r) {
             max_tracks += m->sub_songs[i].positions[j].track_count;
 
     // Collect unique offsets
-    int* unique_offsets = (int*)calloc(max_tracks, sizeof(int));
+    int* unique_offsets = (int*)calloc(max_tracks > 0 ? (size_t)max_tracks : 1, sizeof(int));
+    if (!unique_offsets)
+        return false;
     int unique_count = 0;
 
     for (int i = 0; i < m->num_sub_songs; i++) {
@@ -579,7 +590,11 @@ static bool load_tracks(RkModule* m, RkReader* r) {
         return false;
     }
 
-    int* track_lengths = (int*)calloc(unique_count, sizeof(int));
+    int* track_lengths = (int*)calloc(unique_count > 0 ? (size_t)unique_count : 1, sizeof(int));
+    if (!track_lengths) {
+        free(unique_offsets);
+        return false;
+    }
 
     for (int i = 0; i < unique_count; i++) {
         reader_seek(r, unique_offsets[i]);
@@ -722,7 +737,9 @@ static bool load_instruments(RkModule* m, RkReader* r, uint32_t instr_offset, in
 static bool load_vibratos(RkModule* m, RkReader* r) {
     // Collect unique vibrato offsets
     int max_entries = m->num_instruments;
-    int* unique_offsets = (int*)calloc(max_entries, sizeof(int));
+    int* unique_offsets = (int*)calloc(max_entries > 0 ? (size_t)max_entries : 1, sizeof(int));
+    if (!unique_offsets)
+        return false;
     int unique_count = 0;
 
     for (int i = 0; i < m->num_instruments; i++) {
@@ -761,31 +778,40 @@ static bool load_vibratos(RkModule* m, RkReader* r) {
     for (int i = 0; i < unique_count; i++) {
         reader_seek(r, unique_offsets[i]);
 
-        uint32_t table_offset = reader_read_b_u32(r) + AMIGA_EXECUTABLE_HUNK_SIZE;
+        uint64_t table_offset = (uint64_t)reader_read_b_u32(r) + AMIGA_EXECUTABLE_HUNK_SIZE;
         uint16_t length = reader_read_b_u16(r);
 
-        if (reader_eof(r)) {
+        if (reader_eof(r) || table_offset > r->size) {
             free(unique_offsets);
             return false;
         }
 
-        // Keep at least one byte so a position read stays valid for an empty table
-        int8_t* table = (int8_t*)calloc(length ? (size_t)length * 2 : 1, 1);
+        // 68k wraps vibrato_position to length * 2 (inclusive), so allocate length * 2 + 1 bytes (0-padded at EOF)
+        size_t alloc_len = (size_t)length * 2 + 1;
+        int8_t* table = (int8_t*)calloc(alloc_len, 1);
         if (!table) {
             free(unique_offsets);
             return false;
         }
 
-        reader_seek(r, table_offset);
+        reader_seek(r, (size_t)table_offset);
 
-        if (reader_read_signed(r, table, length * 2) != (size_t)(length * 2)) {
+        size_t avail = r->size > table_offset ? r->size - (size_t)table_offset : 0;
+        size_t to_read = avail < alloc_len ? avail : alloc_len;
+        if (to_read < (size_t)length * 2) {
+            free(table);
+            free(unique_offsets);
+            return false;
+        }
+
+        if (reader_read_signed(r, table, to_read) != to_read) {
             free(table);
             free(unique_offsets);
             return false;
         }
 
         m->vibratos[i] = table;
-        m->vibrato_lengths[i] = length ? length * 2 : 1;
+        m->vibrato_lengths[i] = (int)alloc_len;
     }
 
     // Convert offsets to indices in instruments
@@ -809,7 +835,9 @@ static bool load_vibratos(RkModule* m, RkReader* r) {
 static bool load_samples(RkModule* m, RkReader* r) {
     // Collect unique sample info offsets
     int max_entries = m->num_instruments;
-    int* unique_offsets = (int*)calloc(max_entries, sizeof(int));
+    int* unique_offsets = (int*)calloc(max_entries > 0 ? (size_t)max_entries : 1, sizeof(int));
+    if (!unique_offsets)
+        return false;
     int unique_count = 0;
 
     for (int i = 0; i < m->num_instruments; i++) {
@@ -872,7 +900,9 @@ static bool load_samples(RkModule* m, RkReader* r) {
 // Load sample data
 static bool load_sample_data(RkModule* m, RkReader* r) {
     int max_entries = m->num_samples;
-    int* unique_offsets = (int*)calloc(max_entries, sizeof(int));
+    int* unique_offsets = (int*)calloc(max_entries > 0 ? (size_t)max_entries : 1, sizeof(int));
+    if (!unique_offsets)
+        return false;
     int unique_count = 0;
 
     for (int i = 0; i < m->num_samples; i++) {
@@ -899,7 +929,9 @@ static bool load_sample_data(RkModule* m, RkReader* r) {
 
     m->num_sample_data = unique_count;
     m->sample_data = (int8_t**)calloc(unique_count, sizeof(int8_t*));
-    if (!m->sample_data) {
+    m->sample_data_lengths = (int*)calloc(unique_count, sizeof(int));
+    m->play_sample_data = (int8_t**)calloc(unique_count, sizeof(int8_t*));
+    if (!m->sample_data || !m->sample_data_lengths || !m->play_sample_data) {
         free(unique_offsets);
         return false;
     }
@@ -923,10 +955,12 @@ static bool load_sample_data(RkModule* m, RkReader* r) {
             }
             reader_seek(r, off);
             m->sample_data[idx] = reader_read_sample_data(r, length);
-            if (!m->sample_data[idx]) {
+            m->play_sample_data[idx] = (int8_t*)malloc(length > 0 ? length : 1);
+            if (!m->sample_data[idx] || !m->play_sample_data[idx]) {
                 free(unique_offsets);
                 return false;
             }
+            m->sample_data_lengths[idx] = length;
         }
     }
 
@@ -977,7 +1011,7 @@ static void channel_set_amiga_volume(RkChannel* ch, uint16_t vol) {
 static void play_sample(RkVoiceInfo* vi, RkModule* m) {
     RkInstrument* instr = vi->instrument;
     RkSample* sample = &m->samples[instr->sample_number];
-    int8_t* data = m->sample_data[sample->sample_number];
+    int8_t* data = m->play_sample_data[sample->sample_number];
 
     vi->set_hardware = true;
     vi->sample_number = vi->instrument_number;
@@ -992,31 +1026,32 @@ static void play_sample(RkVoiceInfo* vi, RkModule* m) {
 
 static void do_effect_phasing(RkVoiceInfo* vi, RkInstrument* instr, RkModule* m) {
     if (instr->phase_speed != 0) {
+        RkPhaseState* phase = &m->phase_states[instr - m->instruments];
         if (vi->phase_speed_counter == 0) {
             vi->phase_speed_counter = (uint8_t)(instr->phase_speed - 1);
 
             RkSample* sample = &m->samples[instr->sample_number];
-            int8_t* data = m->sample_data[sample->sample_number];
+            int8_t* data = m->play_sample_data[sample->sample_number];
 
             int phase_start = sample->phase_index - instr->phase_length_in_words;
-            int phase_index = phase_start + instr->phase_position;
+            int phase_index = phase_start + phase->phase_position;
 
             if (phase_index >= 0 && phase_index < (int)(sample->length_in_words * 2))
-                data[phase_index] = instr->phase_value;
+                data[phase_index] = phase->phase_value;
 
-            if (instr->phase_direction) {
-                instr->phase_position--;
+            if (phase->phase_direction) {
+                phase->phase_position--;
 
-                if (instr->phase_position == 0) {
-                    instr->phase_direction = !instr->phase_direction;
-                    instr->phase_value = (int8_t)~instr->phase_value;
+                if (phase->phase_position == 0) {
+                    phase->phase_direction = !phase->phase_direction;
+                    phase->phase_value = (int8_t)~phase->phase_value;
                 }
             } else {
-                instr->phase_position++;
+                phase->phase_position++;
 
-                if ((instr->phase_length_in_words * 2) == instr->phase_position) {
-                    instr->phase_direction = !instr->phase_direction;
-                    instr->phase_value = (int8_t)~instr->phase_value;
+                if ((instr->phase_length_in_words * 2) == phase->phase_position) {
+                    phase->phase_direction = !phase->phase_direction;
+                    phase->phase_value = (int8_t)~phase->phase_value;
                 }
             }
         } else {
@@ -1027,20 +1062,20 @@ static void do_effect_phasing(RkVoiceInfo* vi, RkInstrument* instr, RkModule* m)
 
 static void do_effect_portamento(RkVoiceInfo* vi, RkChannel* ch) {
     if (vi->portamento_increment != 0) {
-        uint16_t period = vi->period;
+        int32_t period = vi->period;
 
-        if (period <= vi->portamento_end_period) {
+        if (period <= (int32_t)vi->portamento_end_period) {
             period += vi->portamento_increment;
-            if (period > vi->portamento_end_period)
+            if (period > (int32_t)vi->portamento_end_period)
                 period = vi->portamento_end_period;
         } else {
             period -= vi->portamento_increment;
-            if (period < vi->portamento_end_period)
+            if (period < (int32_t)vi->portamento_end_period)
                 period = vi->portamento_end_period;
         }
 
-        vi->period = period;
-        channel_set_amiga_period(ch, period);
+        vi->period = (uint16_t)period;
+        channel_set_amiga_period(ch, vi->period);
     }
 }
 
@@ -1066,13 +1101,15 @@ static void do_effect_arpeggio(RkVoiceInfo* vi, RkChannel* ch) {
 static void do_effect_vibrato(RkVoiceInfo* vi, RkChannel* ch, RkInstrument* instr, RkModule* m) {
     if (instr->vibrato_speed != 0) {
         if (vi->vibrato_delay == 0) {
+            int vib_len = m->vibrato_lengths[instr->vibrato_number];
             int8_t* vibrato_table = m->vibratos[instr->vibrato_number];
-            uint16_t period = (uint16_t)(vibrato_table[vi->vibrato_position] * instr->vibrato_depth + vi->period);
+            int pos = vi->vibrato_position < vib_len ? vi->vibrato_position : vib_len - 1;
+            uint16_t period = (uint16_t)(vibrato_table[pos] * instr->vibrato_depth + vi->period);
             channel_set_amiga_period(ch, period);
 
             int new_position = (int)vi->vibrato_position - instr->vibrato_speed;
             if (new_position < 0)
-                new_position = m->vibrato_lengths[instr->vibrato_number] - 1;
+                new_position = vib_len - 1;
 
             vi->vibrato_position = (uint16_t)new_position;
         } else {
@@ -1164,7 +1201,6 @@ static void parse_track_instrument(RkVoiceInfo* vi, RkModule* m) {
 
     vi->volume = 0;
     vi->adsr_state = 0;
-    vi->vibrato_position = 0;
 
     vi->instrument = &m->instruments[instr_number];
     vi->instrument_number = instr_number;
@@ -1311,6 +1347,8 @@ static void process_voice(RkVoiceInfo* vi, RkModule* m) {
 
         if (vi->set_loop)
             channel_set_loop(ch, vi->sample_length);
+        else if (vi->sample_length >= 2)
+            channel_set_loop(ch, 2);
 
         vi->set_hardware = false;
     }
@@ -1621,6 +1659,13 @@ void rk_destroy(RkModule* module) {
             free(module->sample_data[i]);
         free(module->sample_data);
     }
+    free(module->sample_data_lengths);
+    if (module->play_sample_data) {
+        for (int i = 0; i < module->num_sample_data; i++)
+            free(module->play_sample_data[i]);
+        free(module->play_sample_data);
+    }
+    free(module->phase_states);
 
     if (module->original_data)
         free(module->original_data);
@@ -1633,6 +1678,23 @@ int rk_subsong_count(const RkModule* module) {
     return module->num_sub_songs;
 }
 
+// Playback starts from the song as loaded and edited: fresh sample data and phasing state
+static bool reset_playback_data(RkModule* m) {
+    if (!m->phase_states) {
+        m->phase_states = (RkPhaseState*)calloc(m->num_instruments > 0 ? m->num_instruments : 1, sizeof(RkPhaseState));
+        if (!m->phase_states)
+            return false;
+    }
+    for (int i = 0; i < m->num_sample_data; i++)
+        memcpy(m->play_sample_data[i], m->sample_data[i], m->sample_data_lengths[i]);
+    for (int i = 0; i < m->num_instruments; i++) {
+        m->phase_states[i].phase_value = m->instruments[i].phase_value;
+        m->phase_states[i].phase_direction = m->instruments[i].phase_direction;
+        m->phase_states[i].phase_position = m->instruments[i].phase_position;
+    }
+    return true;
+}
+
 bool rk_start(RkModule* module, int subsong, NuadeVoices* voices) {
     if (!module || !voices || subsong < 0 || subsong >= module->num_sub_songs)
         return false;
@@ -1640,6 +1702,8 @@ bool rk_start(RkModule* module, int subsong, NuadeVoices* voices) {
     module->nuade_voices = voices;
     memset(module->channels, 0, sizeof(module->channels));
     module->current_song = subsong;
+    if (!reset_playback_data(module))
+        return false;
     initialize_sound(module, subsong);
     return true;
 }
@@ -1665,6 +1729,23 @@ RkVoiceState rk_voice_state(const RkModule* module, int channel) {
 
 int rk_get_instrument_count(const RkModule* module) {
     return module ? module->num_instruments : 0;
+}
+
+bool rk_instrument_pcm(const RkModule* module, int inst, RkInstrumentPcm* out) {
+    if (!module || inst < 0 || inst >= module->num_instruments)
+        return false;
+    const RkInstrument* in = &module->instruments[inst];
+    const RkSample* sample = &module->samples[in->sample_number];
+    const int8_t* data = module->sample_data[sample->sample_number];
+    const uint32_t frames = sample->length_in_words * 2U;
+    if (!data || frames == 0 || frames > (uint32_t)module->sample_data_lengths[sample->sample_number])
+        return false;
+    // the file's data: the phasing of a synthesis instrument rewrites the playback copy; it plays as a loop of the
+    // whole
+    *out = (RkInstrumentPcm) { .data = data,
+                               .frames = frames,
+                               .loop_frames = in->type == RK_INSTRUMENT_SYNTHESIS ? frames : 0 };
+    return true;
 }
 
 float rk_get_instrument_param(const RkModule* module, int inst, const char* param) {

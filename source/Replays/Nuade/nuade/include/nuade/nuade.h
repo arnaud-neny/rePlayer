@@ -25,6 +25,7 @@ typedef struct NuadeOpenParams {
     size_t size;
     const NuadeIo* io;         // 0 = local files (nuade_io_default)
     const NuadePlayer* player; // 0 = probe every compiled-in player
+    bool hq_mode;              // false (default) = authentic hardware/8-bit mode; true = higher-res where supported
 } NuadeOpenParams;
 
 typedef struct NuadeDuration {
@@ -159,9 +160,31 @@ uint32_t nuade_scope(NuadeSong* song, uint32_t voice, float* out, uint32_t cap);
 // is rendered in short slices, and the slice that reaches it is the last.
 void nuade_set_repeat_count(NuadeSong* song, uint32_t count);
 
-// Stereo width, 0..1: 1 (the default) keeps each voice's pan, the Amiga's hard left/right for most players; 0 is mono.
-// Returns false (and changes nothing) outside 0..1.
+// Stereo width, 0..2: 1 (the default) keeps each voice's pan, the Amiga's hard left/right for most players; 0 is mono.
+// Above 1 widens: each side also gets an inverted copy of the other (at 2 a hard-left voice is 1.5 left, -0.5 right).
+// The mono sum (L + R) is the same at every value. Returns false (and changes nothing) outside 0..2.
 bool nuade_set_stereo_separation(NuadeSong* song, float separation);
+
+// Enable or disable higher-resolution sample/effect generation for players that support changing it at runtime.
+// Returns false (and changes nothing) when the song's player does not support it.
+bool nuade_set_hq_mode(NuadeSong* song, bool enabled);
+
+// Leave a voice out of the stereo mix, as the song's own voice numbering (0..voice_count-1). The voice still plays on:
+// the song's timing, seek and duration do not change, and the `voices` buffers of nuade_render, nuade_vu and
+// nuade_scope still carry it. A mute stays through nuade_start and nuade_seek. Returns false (and changes nothing)
+// for a voice outside the song, a self-rendering player (NuadePlayer.render_raw), or a player with display voices of
+// its own that does not apply mutes itself (NuadeSongInfo.player_mutes).
+bool nuade_mute_voice(NuadeSong* song, uint32_t voice, bool mute);
+// Leave out of the stereo mix every sound that `instrument` started: the number a voice reports in
+// NuadeVoiceInfo.instrument (the `index` of nuade_instrument_name). Like a voice mute the sound plays on, and the voice
+// buffers still carry it. A sound belongs to the instrument its voice reports right after the tick that started it, so
+// set the mute before nuade_start; it stays through nuade_start and nuade_seek. Returns false for a player that
+// reports no instruments, one whose display voices are not the song's voices and that does not apply mutes itself, a
+// self-rendering player, or an instrument
+// number past 65535.
+bool nuade_mute_instrument(NuadeSong* song, uint32_t instrument, bool mute);
+// Unmute every voice and instrument.
+void nuade_mute_clear(NuadeSong* song);
 
 // Metadata
 
@@ -170,6 +193,15 @@ const char* nuade_meta(const NuadeSong* song, const char* key);
 uint32_t nuade_instrument_count(const NuadeSong* song);
 // Name of the n-th instrument the player reported (in the order reported) and its format index.
 const char* nuade_instrument_name(const NuadeSong* song, uint32_t n, uint32_t* index);
+
+// Samples
+
+// True if the song's player can export samples. False for a player whose sounds are all generated at run time.
+bool nuade_samples_supported(const NuadeSong* song);
+// How many sounds the format holds (PCM or not), 0 if not supported.
+uint32_t nuade_sample_count(NuadeSong* song);
+// The n-th sound. False if it has no PCM to export (a synth instrument, an empty slot) or `n` is out of range.
+bool nuade_sample_get(NuadeSong* song, uint32_t n, NuadeExportSample* out);
 
 #ifdef __cplusplus
 }

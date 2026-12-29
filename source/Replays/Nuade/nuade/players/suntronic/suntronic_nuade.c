@@ -51,6 +51,14 @@ static void suntronic_metadata(void* user_data, const NuadeMetadataSink* sink) {
     sink->set_tag(sink->ctx, NUADE_META_FORMAT, sun_format_name((const SunPlayer*)user_data));
 }
 
+#define SUN_GRID_TICKS 6 // voices run independently: display grid only
+
+static uint32_t suntronic_grid_ticks(void* user_data, uint32_t subsong) {
+    (void)user_data;
+    (void)subsong;
+    return SUN_GRID_TICKS;
+}
+
 static uint32_t suntronic_voice_info(void* user_data, NuadeVoiceInfo* out, uint32_t cap) {
     const SunPlayer* player = (const SunPlayer*)user_data;
     const uint32_t n = cap < SUN_VOICES ? cap : SUN_VOICES;
@@ -59,6 +67,23 @@ static uint32_t suntronic_voice_info(void* user_data, NuadeVoiceInfo* out, uint3
         out[i] = (NuadeVoiceInfo) { .note = nuade_period_to_note(v.period), .instrument = v.instrument };
     }
     return n;
+}
+
+static uint32_t suntronic_sample_count(void* user_data) {
+    return sun_instrument_count((const SunPlayer*)user_data);
+}
+
+static bool suntronic_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const SunPlayer* player = (const SunPlayer*)user_data;
+    const int8_t* data;
+    uint32_t frames, loop_start, loop_frames;
+    if (!sun_instrument_pcm(player, n, &data, &frames, &loop_start, &loop_frames)) {
+        return false;
+    }
+    *out = (NuadeExportSample) {
+        .index = n, .data = data, .frames = frames, .bits = 8, .loop_start = loop_start, .loop_frames = loop_frames
+    };
+    return true;
 }
 
 const NuadePlayer nuade_player_suntronic = {
@@ -74,6 +99,9 @@ const NuadePlayer nuade_player_suntronic = {
     .tick = suntronic_tick,
     .metadata = suntronic_metadata,
     .voice_info = suntronic_voice_info,
+    .grid_ticks = suntronic_grid_ticks,
+    .sample_count = suntronic_sample_count,
+    .sample_get = suntronic_sample_get,
 };
 
 SunPlayer* sun_from_nuade(NuadeSong* song) {

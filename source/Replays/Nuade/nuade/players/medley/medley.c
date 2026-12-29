@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Medley: the replayer of the UADE eagleplayer "Medley". One tick steps the arpeggio table, then for each voice: the
+// Medley: the replayer of the DeliTracker player "Medley". One tick steps the arpeggio table, then for each voice: the
 // track (a note and a duration, or a command), every ($speed + 1) ticks the pitch, the envelope, the four modulators
 // and the Paula registers. A voice with a random wait is stopped and restarted at a random time instead of looping.
 
@@ -28,13 +28,19 @@
 // A random voice counts its wait down every fourth tick.
 #define MDL_RANDOM_WAIT_TICK_MASK 3
 #define MDL_TIE_BIT 0x80
+// A loop around the rest of a track with this many passes (or 0 = 256) stands for "forever": the songs use 16 and 255.
+#define MDL_ENDLESS_PASSES 16
+// MdlVoice.shown_note before the first note.
+#define MDL_NO_NOTE (-1000)
+// The longest pattern: a song that does not loop within this many ticks shows no more than that.
+#define MDL_MAX_PATTERN_TICKS 360000
 
 MdlPlayer* mdl_create(const uint8_t* data, size_t size) {
     MdlPlayer* player = calloc(1, sizeof(*player));
     if (player == nullptr) {
         return nullptr;
     }
-    if (!mdl_module_open(&player->module, data, size)) {
+    if (!mdl_unwrap(&data, &size) || !mdl_module_open(&player->module, data, size)) {
         free(player);
         return nullptr;
     }
@@ -55,10 +61,17 @@ MdlPlayer* mdl_create(const uint8_t* data, size_t size) {
     return player;
 }
 
+static void mdl_free_score(MdlScore* score) {
+    free(score->cells);
+    free(score->patterns);
+    *score = (MdlScore) { 0 };
+}
+
 void mdl_destroy(MdlPlayer* player) {
     if (player != nullptr) {
         free(player->module.bytes);
         free(player->chip);
+        mdl_free_score(&player->score);
         free(player);
     }
 }
@@ -100,7 +113,11 @@ static void mdl_apply_arpeggio_frame(MdlPlayer* player, const int8_t* frame) {
 // The replayer starts a voice by clearing its record and switching its DMA off.
 
 static void mdl_reset_voice(MdlVoice* voice) {
-    *voice = (MdlVoice) { .index = voice->index, .wave_buffer = voice->wave_buffer, .duration = 1, .shown_note = -1 };
+    *voice = (MdlVoice) { .index = voice->index,
+                          .wave_buffer = voice->wave_buffer,
+                          .duration = 1,
+                          .shown_note = MDL_NO_NOTE,
+                          .shown_instrument = -1 };
     mdl_build_volume_table(voice->volume_table, MDL_FULL_VOLUME);
 }
 
@@ -128,6 +145,8 @@ static void mdl_setup_voice(MdlPlayer* player, MdlVoice* voice) {
     mdl_build_volume_table(player->volume_table, song->master_volume);
     player->speed = song->speed;
     player->transpose = song->transpose;
+    // InitSound writes the song's tempo to dtg_Timer, but no tick shorter than the minimum.
+    player->tick_length = song->tick_length > MDL_MIN_TICK_LENGTH ? song->tick_length : MDL_MIN_TICK_LENGTH;
     player->arpeggio = song->arpeggio < MDL_ARPEGGIO_COUNT ? song->arpeggio : 0;
     player->arpeggio_position = 0;
     mdl_apply_arpeggio_frame(player, mdl_arpeggio_table[player->arpeggio].step[0]);
@@ -148,6 +167,7 @@ static void mdl_reset(MdlPlayer* player, int subsong) {
     player->stalled = false;
     player->tick_count = 0;
     player->random_state = 0;
+    player->tick_length = MDL_DEFAULT_TICK_LENGTH;
     player->transpose = 0;
     player->speed = 0;
     player->arpeggio = 0;
@@ -167,11 +187,15 @@ static void mdl_reset(MdlPlayer* player, int subsong) {
     player->playing = true;
 }
 
+static void mdl_build_score(MdlPlayer* player, int subsong);
+
 bool mdl_start(MdlPlayer* player, int subsong, NuadeVoices* voices) {
     if (player == nullptr || voices == nullptr || subsong < 0 || subsong >= mdl_subsong_count(player)) {
         return false;
     }
     mdl_reset(player, subsong);
+    mdl_build_score(player, subsong);
+    player->score_tick = 0;
     for (uint32_t ch = 0; ch < MDL_VOICES; ch++) {
         nuade_voice_stop(voices, ch);
     }
@@ -213,8 +237,9 @@ static void mdl_random_start(MdlPlayer* player, MdlVoice* voice) {
     voice->active = true;
 }
 
-// Command 0: return from a call, or the end of the track. The end of a voice's own track restarts it and tells the
-// eagleplayer; a random voice stops. False when the voice stopped.
+// Command 0: return from a call, or the end of the track, which tells the host (SongEnd). A voice restarts its
+// own track; a random voice stops. Its sound is not switched off: it goes on until the voice starts again, and then the
+// new sample starts at once instead of at the next repeat. False when the voice stopped.
 
 static bool mdl_command_end(MdlPlayer* player, MdlVoice* voice, uint32_t* position) {
     if (voice->call_depth != 0) {
@@ -222,13 +247,13 @@ static bool mdl_command_end(MdlPlayer* player, MdlVoice* voice, uint32_t* positi
         *position = voice->call_stack[voice->call_depth];
         return true;
     }
+    player->song_end = true;
     if (voice->random_wait_min == 0) {
         *position = voice->restart;
-        player->song_end = true;
         return true;
     }
     voice->active = false;
-    nuade_paula_channel_dma_off(&voice->paula);
+    voice->restart_sound = true;
     return false;
 }
 
@@ -276,10 +301,26 @@ static void mdl_command_loop_start(MdlVoice* voice, uint8_t count, uint32_t posi
     }
     voice->loop_start[voice->loop_depth] = position;
     voice->loop_count[voice->loop_depth] = count;
+    voice->loop_passes[voice->loop_depth] = count;
     voice->loop_depth++;
 }
 
-static void mdl_command_loop_end(MdlVoice* voice, uint32_t* position) {
+// True when the loop that ends at `position` is the endless loop of a song: the outermost loop of the voice's own
+// track, with nothing but the track end behind it.
+
+static bool mdl_loop_is_endless(MdlModule* module, const MdlVoice* voice, uint32_t position) {
+    if (voice->call_depth != 0 || voice->loop_depth != 1) {
+        return false;
+    }
+    const uint8_t passes = voice->loop_passes[0];
+    if (passes != 0 && passes < MDL_ENDLESS_PASSES) {
+        return false;
+    }
+    const uint8_t next = mdl_u8(module, position);
+    return (next & MDL_COMMAND_BIT) != 0 && (next & MDL_COMMAND_MASK) == MdlCommand_End;
+}
+
+static void mdl_command_loop_end(MdlPlayer* player, MdlVoice* voice, uint32_t* position) {
     if (voice->loop_depth == 0) {
         return;
     }
@@ -288,36 +329,79 @@ static void mdl_command_loop_end(MdlVoice* voice, uint32_t* position) {
     if (voice->loop_count[top] == 0) {
         voice->loop_depth--;
     } else {
+        if (mdl_loop_is_endless(&player->module, voice, *position)) {
+            voice->pass_done = true;
+        }
         *position = voice->loop_start[top];
+    }
+}
+
+// The cell of the pattern display that the track step fills.
+
+static MdlCell mdl_empty_cell(void) {
+    MdlCell cell = { .note = NUADE_CELL_EMPTY, .instrument = NUADE_CELL_EMPTY, .volume = NUADE_CELL_EMPTY };
+    for (int i = 0; i < MDL_CELL_EFFECTS; i++) {
+        cell.effect[i] = NUADE_CELL_EMPTY;
+    }
+    return cell;
+}
+
+static bool mdl_effect_is_heard(int16_t effect) {
+    return effect >= MDL_EFFECT_TRANSPOSE;
+}
+
+// Adds an effect behind the others. In a full cell an effect that changes the sound takes the place of the last one
+// that only moves through the tracks.
+
+static void mdl_add_effect(MdlCell* cell, int16_t effect) {
+    for (int i = 0; i < MDL_CELL_EFFECTS; i++) {
+        if (cell->effect[i] == NUADE_CELL_EMPTY) {
+            cell->effect[i] = effect;
+            return;
+        }
+    }
+    for (int i = MDL_CELL_EFFECTS - 1; i >= 0 && mdl_effect_is_heard(effect); i--) {
+        if (!mdl_effect_is_heard(cell->effect[i])) {
+            cell->effect[i] = effect;
+            return;
+        }
     }
 }
 
 // Runs one command with its parameter; false when the voice stopped.
 
 static bool mdl_run_command(MdlPlayer* player, MdlVoice* voice, uint8_t command, uint8_t param, uint32_t* position) {
+    if (command == MdlCommand_End || (command >= MdlCommand_RandomTrack && command <= MdlCommand_LoopEnd)) {
+        voice->cell.block = true;
+    }
     switch (command) {
         case MdlCommand_End:
             return mdl_command_end(player, voice, position);
         case MdlCommand_Volume:
             mdl_build_volume_table(voice->volume_table, (uint8_t)(param >> 1));
+            voice->cell.volume = param >> 1;
             break;
         case MdlCommand_Instrument:
             mdl_command_instrument(player, voice, param);
             break;
         case MdlCommand_RandomTrack:
             mdl_command_random_track(player, param, position);
+            mdl_add_effect(&voice->cell, MDL_EFFECT_RANDOM_TRACK | param);
             break;
         case MdlCommand_Call:
             mdl_command_call(player, voice, param, position);
+            mdl_add_effect(&voice->cell, MDL_EFFECT_CALL | param);
             break;
         case MdlCommand_LoopStart:
             mdl_command_loop_start(voice, param, *position);
+            mdl_add_effect(&voice->cell, MDL_EFFECT_LOOP | param);
             break;
         case MdlCommand_LoopEnd:
-            mdl_command_loop_end(voice, position);
+            mdl_command_loop_end(player, voice, position);
             break;
         case MdlCommand_Transpose:
             voice->note_offset = param;
+            mdl_add_effect(&voice->cell, MDL_EFFECT_TRANSPOSE | param);
             break;
         default: // MdlCommand_Nop and the unused numbers
             break;
@@ -333,6 +417,7 @@ static bool mdl_next_step(MdlPlayer* player, MdlVoice* voice) {
     uint32_t position = voice->sequence;
     voice->new_step = true;
     voice->divider = 0;
+    voice->cell = mdl_empty_cell();
     for (int commands = 0; commands < MDL_MAX_STEP_COMMANDS; commands++) {
         const uint8_t byte = mdl_u8(module, position++);
         if ((byte & MDL_COMMAND_BIT) != 0) {
@@ -402,7 +487,7 @@ static void mdl_select_pitch(MdlPlayer* player, MdlVoice* voice) {
     if (instrument->type == MdlInstrumentType_Synth) {
         voice->octave = note / MDL_NOTES_PER_OCTAVE;
         voice->base_period = mdl_period(player, MDL_SYNTH_PERIOD_BASE + note % MDL_NOTES_PER_OCTAVE);
-        voice->shown_note = note;
+        voice->pitch_note = note;
         mdl_select_wave(player, voice, instrument->wave[0]);
         voice->wave_built = false;
         return;
@@ -414,7 +499,7 @@ static void mdl_select_pitch(MdlPlayer* player, MdlVoice* voice) {
     }
     const uint8_t index = mdl_sample_period_index(note, instrument, &voice->wave);
     voice->base_period = mdl_period(player, index);
-    voice->shown_note = index - MDL_C1_INDEX + MDL_C1_NOTE;
+    voice->pitch_note = index - MDL_C1_INDEX + MDL_C1_NOTE;
 }
 
 // The envelope: attack to the maximum, then decay to the sustain level while the key is down, release after it.
@@ -669,7 +754,44 @@ static void mdl_write_registers(MdlPlayer* player, MdlVoice* voice) {
     voice->paula.period = (uint16_t)(voice->period + voice->detune);
     const uint8_t step = (uint8_t)(voice->volume >> 8) >> 2;
     voice->paula.volume = player->volume_table[voice->volume_table[step]];
+    if (voice->restart_sound) {
+        voice->restart_sound = false;
+        nuade_paula_channel_dma_off(&voice->paula);
+    }
     nuade_paula_channel_dma_on(&voice->paula);
+}
+
+// A note from C-0 up; a negative one would read as no note, so it moves up by octaves.
+
+static int mdl_raise_note(int note) {
+    while (note < 0) {
+        note += MDL_NOTES_PER_OCTAVE;
+    }
+    return note;
+}
+
+// Completes the display cell of a new step once its pitch is known. A tied note shows when its pitch is new or when it
+// follows a rest, a rest when it ends a note.
+
+static void mdl_show_step(MdlVoice* voice) {
+    MdlCell* cell = &voice->cell;
+    if (!voice->key_on) {
+        if (voice->shown_key) {
+            cell->note = NUADE_NOTE_OFF;
+        }
+    } else {
+        if (voice->retrigger || !voice->shown_key || voice->pitch_note != voice->shown_note) {
+            cell->note = (int16_t)mdl_raise_note(voice->pitch_note + MDL_CELL_OCTAVES_BELOW * MDL_NOTES_PER_OCTAVE);
+            cell->instrument = (int16_t)(voice->instrument_number - 1);
+            if (!voice->retrigger) {
+                mdl_add_effect(cell, MDL_EFFECT_TIE);
+            }
+        }
+        voice->shown_note = voice->pitch_note;
+        voice->shown_instrument = voice->instrument_number - 1;
+    }
+    voice->shown_key = voice->key_on;
+    voice->cell_read = true;
 }
 
 // One tick of one voice.
@@ -694,6 +816,7 @@ static void mdl_voice_tick(MdlPlayer* player, MdlVoice* voice) {
     if (voice->new_step) {
         voice->new_step = false;
         mdl_select_pitch(player, voice);
+        mdl_show_step(voice);
     }
     mdl_envelope(voice);
     mdl_modulators(player, voice);
@@ -720,7 +843,24 @@ static void mdl_arpeggio_tick(MdlPlayer* player) {
     player->arpeggio_position++;
 }
 
-// The interrupt. True when a voice called SongEnd.
+// A song whose voices all sit in an endless loop would call SongEnd after hours, if at all. Its loop point is where the
+// last voice finishes a pass. A voice that plays at random has no pass and does not count.
+
+static bool mdl_endless_pass_done(const MdlPlayer* player) {
+    bool done = false;
+    for (int i = 0; i < MDL_VOICES; i++) {
+        const MdlVoice* voice = &player->voices[i];
+        if (voice->sequence_running && voice->random_wait_min == 0) {
+            if (!voice->pass_done) {
+                return false;
+            }
+            done = true;
+        }
+    }
+    return done;
+}
+
+// The interrupt. True when a voice called SongEnd or the song finished a pass of its endless loop.
 
 static bool mdl_run_tick(MdlPlayer* player) {
     player->tick_count++;
@@ -732,16 +872,242 @@ static bool mdl_run_tick(MdlPlayer* player) {
     for (int i = 0; i < MDL_VOICES; i++) {
         mdl_voice_tick(player, &player->voices[i]);
     }
-    return player->song_end;
+    if (!player->song_end && !mdl_endless_pass_done(player)) {
+        return false;
+    }
+    for (int i = 0; i < MDL_VOICES; i++) {
+        player->voices[i].pass_done = false;
+    }
+    return true;
+}
+
+// The pattern display: a silent run of the subsong on a copy of the player.
+
+// Adds a step to its cell. The first note of a row stays; a note takes the place of a note-off.
+
+static void mdl_merge_cell(MdlCell* cell, const MdlCell* step) {
+    cell->block = cell->block || step->block;
+    if (cell->note >= 0) {
+        return;
+    }
+    if (step->note != NUADE_CELL_EMPTY) {
+        cell->note = step->note;
+        cell->instrument = step->instrument;
+    }
+    if (step->volume != NUADE_CELL_EMPTY) {
+        cell->volume = step->volume;
+    }
+    for (int i = 0; i < MDL_CELL_EFFECTS && step->effect[i] != NUADE_CELL_EMPTY; i++) {
+        mdl_add_effect(cell, step->effect[i]);
+    }
+}
+
+static bool mdl_grow_score(MdlScore* score, uint32_t* capacity, uint32_t rows) {
+    if (rows > *capacity) {
+        const uint32_t grown = rows * 2 > 256 ? rows * 2 : 256;
+        MdlCell* cells = realloc(score->cells, (size_t)grown * MDL_VOICES * sizeof(*cells));
+        if (cells == nullptr) {
+            return false;
+        }
+        score->cells = cells;
+        *capacity = grown;
+    }
+    for (uint32_t i = score->rows * MDL_VOICES; i < rows * MDL_VOICES; i++) {
+        score->cells[i] = mdl_empty_cell();
+    }
+    score->rows = rows > score->rows ? rows : score->rows;
+    return true;
+}
+
+// Where the second pass (ticks `first` up to `second`) begins in the first one: at its start, or behind an intro when
+// the notes from there on are the same.
+
+static uint32_t mdl_find_loop_tick(const MdlScore* score, uint32_t first, uint32_t second) {
+    const uint32_t length = second - first;
+    if (length >= first || first % MDL_ROW_TICKS != 0 || length % MDL_ROW_TICKS != 0) {
+        return 0;
+    }
+    const MdlCell* a = score->cells + (size_t)((first - length) / MDL_ROW_TICKS) * MDL_VOICES;
+    const MdlCell* b = score->cells + (size_t)(first / MDL_ROW_TICKS) * MDL_VOICES;
+    for (uint32_t i = 0; i < length / MDL_ROW_TICKS * MDL_VOICES; i++) {
+        if (a[i].note != b[i].note || a[i].instrument != b[i].instrument) {
+            return 0;
+        }
+    }
+    return first - length;
+}
+
+// Runs `scratch` through the first pass, and through the second one to find where it begins.
+
+static bool mdl_scan_score(MdlPlayer* scratch, MdlScore* score) {
+    uint32_t capacity = 0;
+    uint32_t ticks = 0;
+    uint32_t first_pass = 0; // the tick that looped: the first one of the second pass
+    while (ticks < (first_pass != 0 ? first_pass * 2 : MDL_MAX_PATTERN_TICKS)) {
+        const bool looped = mdl_run_tick(scratch);
+        if (scratch->module.unmapped || scratch->stalled) {
+            break;
+        }
+        if (looped && first_pass != 0) {
+            score->loop_tick = mdl_find_loop_tick(score, first_pass, ticks);
+            break;
+        }
+        if (looped && ticks != 0) {
+            first_pass = ticks;
+        }
+        const uint32_t row = ticks / MDL_ROW_TICKS;
+        if (!mdl_grow_score(score, &capacity, row + 1)) {
+            return false;
+        }
+        for (int i = 0; i < MDL_VOICES; i++) {
+            MdlVoice* voice = &scratch->voices[i];
+            if (voice->cell_read) {
+                voice->cell_read = false;
+                mdl_merge_cell(&score->cells[row * MDL_VOICES + (uint32_t)i], &voice->cell);
+            }
+        }
+        ticks++;
+    }
+    if (first_pass != 0) {
+        score->rows = (first_pass + MDL_ROW_TICKS - 1) / MDL_ROW_TICKS;
+    }
+    return true;
+}
+
+// True when a pattern length suits the song: most patterns start where a voice starts a block.
+
+static bool mdl_pattern_rows_fit(const MdlScore* score, uint32_t length) {
+    uint32_t starts = 0;
+    uint32_t hits = 0;
+    for (uint32_t row = 0; row < score->rows; row += length) {
+        bool block = row == 0;
+        for (uint32_t i = 0; i < MDL_VOICES; i++) {
+            block = block || score->cells[row * MDL_VOICES + i].block;
+        }
+        starts++;
+        hits += block ? 1 : 0;
+    }
+    return hits * 4 >= starts * 3;
+}
+
+// The longest length that suits, first of those that divide the pass evenly.
+
+static uint32_t mdl_find_pattern_rows(const MdlScore* score) {
+    for (int even = 1; even >= 0; even--) {
+        for (uint32_t length = MDL_MAX_PATTERN_ROWS; length >= MDL_MIN_PATTERN_ROWS; length--) {
+            if ((even == 0 || score->rows % length == 0) && mdl_pattern_rows_fit(score, length)) {
+                return length;
+            }
+        }
+    }
+    return MDL_MAX_PATTERN_ROWS;
+}
+
+uint32_t mdl_order_rows(const MdlScore* score, uint32_t order) {
+    if (order >= score->orders) {
+        return 0;
+    }
+    const uint32_t left = score->rows - order * score->pattern_rows;
+    return left < score->pattern_rows ? left : score->pattern_rows;
+}
+
+// Compares what is heard: the effects name the tracks and loops a pattern came from, which can differ.
+
+static bool mdl_same_pattern(const MdlScore* score, uint32_t order, uint32_t other) {
+    const uint32_t rows = mdl_order_rows(score, order);
+    if (rows != mdl_order_rows(score, other)) {
+        return false;
+    }
+    const MdlCell* a = score->cells + (size_t)order * score->pattern_rows * MDL_VOICES;
+    const MdlCell* b = score->cells + (size_t)other * score->pattern_rows * MDL_VOICES;
+    for (uint32_t i = 0; i < rows * MDL_VOICES; i++) {
+        if (a[i].note != b[i].note || a[i].instrument != b[i].instrument || a[i].volume != b[i].volume) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool mdl_cut_patterns(MdlScore* score) {
+    if (score->rows == 0) {
+        return true;
+    }
+    score->pattern_rows = mdl_find_pattern_rows(score);
+    score->orders = (score->rows + score->pattern_rows - 1) / score->pattern_rows;
+    score->patterns = calloc(score->orders, sizeof(*score->patterns));
+    if (score->patterns == nullptr) {
+        return false;
+    }
+    uint32_t count = 0;
+    for (uint32_t order = 0; order < score->orders; order++) {
+        uint32_t other = 0;
+        while (other < order && !mdl_same_pattern(score, order, other)) {
+            other++;
+        }
+        score->patterns[order] = other < order ? score->patterns[other] : count++;
+    }
+    return true;
+}
+
+// Without memory for it the song plays and shows no pattern.
+
+static void mdl_build_score(MdlPlayer* player, int subsong) {
+    if (player->score.cells != nullptr && player->score.subsong == subsong) {
+        return;
+    }
+    mdl_free_score(&player->score);
+    player->score.subsong = subsong;
+    MdlPlayer* scratch = malloc(sizeof(*scratch));
+    uint8_t* chip = calloc(1, MDL_CHIP_BYTES);
+    if (scratch != nullptr && chip != nullptr) {
+        *scratch = *player;
+        scratch->chip = chip;
+        for (int i = 0; i < MDL_VOICES; i++) {
+            scratch->voices[i].wave_buffer = (int8_t*)chip + MDL_SILENCE_BYTES + i * MDL_WAVE_BYTES;
+        }
+        mdl_reset(scratch, subsong);
+        if (!mdl_scan_score(scratch, &player->score) || !mdl_cut_patterns(&player->score)) {
+            mdl_free_score(&player->score);
+        }
+    }
+    free(chip);
+    free(scratch);
+}
+
+const MdlScore* mdl_score(const MdlPlayer* player) {
+    return &player->score;
+}
+
+// A pass that runs longer than the one shown (a song with random tracks) stays on the last row.
+
+MdlPosition mdl_position(const MdlPlayer* player) {
+    const MdlScore* score = &player->score;
+    if (score->rows == 0) {
+        return (MdlPosition) { 0 };
+    }
+    const uint32_t tick = player->score_tick != 0 ? player->score_tick - 1 : 0;
+    const bool past = tick / MDL_ROW_TICKS >= score->rows;
+    const uint32_t row = past ? score->rows - 1 : tick / MDL_ROW_TICKS;
+    const uint32_t order = row / score->pattern_rows;
+    return (MdlPosition) { .order = order,
+                           .pattern = score->patterns[order],
+                           .row = row % score->pattern_rows,
+                           .rows = mdl_order_rows(score, order),
+                           .tick = past ? 0 : tick % MDL_ROW_TICKS };
 }
 
 MdlTickResult mdl_tick(MdlPlayer* player, NuadeVoices* voices) {
-    MdlTickResult result = { 0 };
+    MdlTickResult result = { .length = player->tick_length };
     if (player->ended) {
         result.ended = true;
         return result;
     }
     result.looped = mdl_run_tick(player);
+    // The tick that loops is the first one of the next pass
+    if (result.looped && player->score_tick != 0) {
+        player->score_tick = player->score.loop_tick;
+    }
+    player->score_tick++;
     if (player->module.unmapped || player->stalled) {
         player->ended = true;
         result.ended = true;
@@ -755,6 +1121,36 @@ MdlTickResult mdl_tick(MdlPlayer* player, NuadeVoices* voices) {
 
 MdlVoiceState mdl_voice_state(const MdlPlayer* player, int voice) {
     const MdlVoice* v = &player->voices[voice];
-    return (MdlVoiceState) { .note = v->shown_note,
-                             .instrument = v->instrument_number != 0 ? v->instrument_number - 1 : -1 };
+    return (MdlVoiceState) { .note = v->shown_note == MDL_NO_NOTE ? -1 : mdl_raise_note(v->shown_note),
+                             .instrument = v->shown_instrument };
+}
+
+// The highest index of the instrument table is the byte before it; entry 0 is not an instrument.
+int mdl_sample_count(MdlPlayer* player) {
+    const MdlModule* module = &player->module;
+    const uint32_t base = module->base[MdlTable_Instrument];
+    return base > 0 && base <= module->size ? module->bytes[base - 1] : 0;
+}
+
+bool mdl_sample_pcm(MdlPlayer* player, int n, const int8_t** data, uint32_t* length, uint32_t* loop_length) {
+    MdlModule* module = &player->module;
+    if (n < 0 || n >= mdl_sample_count(player)) {
+        return false;
+    }
+    const bool was_unmapped = module->unmapped; // reading the tables must not stop the song
+    bool found = false;
+    const uint32_t offset = mdl_instrument_offset(module, (uint8_t)(n + 1));
+    MdlWave wave;
+    if (offset != MDL_NO_OFFSET) {
+        const MdlInstrument instrument = mdl_instrument(module, offset);
+        found = instrument.type != MdlInstrumentType_Synth && mdl_wave(module, mdl_region_wave(&instrument, 0), &wave)
+                && wave.length != 0 && (uint64_t)wave.data + wave.length <= module->size;
+        if (found) {
+            *data = (const int8_t*)module->bytes + wave.data;
+            *length = wave.length;
+            *loop_length = instrument.type == MdlInstrumentType_Sample ? wave.length : 0;
+        }
+    }
+    module->unmapped = was_unmapped;
+    return found;
 }

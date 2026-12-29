@@ -31,6 +31,8 @@ static const uint16_t s_periods[48]
         678,  640,  604,  570,  538,  508,  480,  453,  428,  404,  381, 360, 339, 320, 302, 285,
         269,  254,  240,  226,  214,  202,  190,  180,  170,  160,  151, 143, 135, 127, 120, 113 };
 static const int8_t s_empty_sample[4] = { 0, 0, 0, 0 };
+// A sample of at most this many words is a waveform, played through the wave length modifier.
+#define MA_WAVE_MAX_WORDS 128
 #define MA_EMPTY_SAMPLE_BYTES ((uint32_t)sizeof(s_empty_sample))
 
 // Module loading helpers
@@ -508,12 +510,14 @@ static bool ma_load_tracks(MaModule* module, const uint8_t* data, size_t size) {
         return false;
     }
 
-    module->track_count = (size_t)(max_track + 1);
-    module->tracks = (MaTrack*)calloc(module->track_count, sizeof(MaTrack));
-    if (module->tracks == nullptr) {
+    size_t track_count = (size_t)(max_track + 1);
+    MaTrack* tracks = (MaTrack*)calloc(track_count, sizeof(MaTrack));
+    if (tracks == nullptr) {
         ma_set_module_error(module, "failed to allocate tracks");
         return false;
     }
+    module->tracks = tracks;
+    module->track_count = track_count;
 
     if (!ma_check_bounds((size_t)module->tracks_offset_offset, 4, size)) {
         ma_set_module_error(module, "tracks offset pointer truncated");
@@ -658,14 +662,17 @@ static bool ma_load_samples(MaModule* module, const uint8_t* data, size_t size) 
         return false;
     }
 
-    module->sample_count = (size_t)number_of_samples;
-    module->samples = (MaSample*)calloc(module->sample_count, sizeof(MaSample));
-    int64_t* sample_offsets = (int64_t*)malloc(module->sample_count * sizeof(int64_t));
-    if (module->samples == nullptr || sample_offsets == nullptr) {
+    size_t sample_count = (size_t)number_of_samples;
+    MaSample* samples = (MaSample*)calloc(sample_count, sizeof(MaSample));
+    int64_t* sample_offsets = (int64_t*)malloc(sample_count * sizeof(int64_t));
+    if (samples == nullptr || sample_offsets == nullptr) {
+        free(samples);
         free(sample_offsets);
         ma_set_module_error(module, "failed to allocate sample tables");
         return false;
     }
+    module->samples = samples;
+    module->sample_count = sample_count;
 
     size_t off = (size_t)sample_start;
     size_t info_need = module->sample_count * 24;
@@ -758,15 +765,19 @@ static void ma_module_cleanup(MaModule* module) {
     module->songs = nullptr;
     module->song_count = 0;
 
-    for (size_t i = 0; i < module->position_list_count; i++) {
-        free(module->position_lists[i].positions);
+    if (module->position_lists != nullptr) {
+        for (size_t i = 0; i < module->position_list_count; i++) {
+            free(module->position_lists[i].positions);
+        }
     }
     free(module->position_lists);
     module->position_lists = nullptr;
     module->position_list_count = 0;
 
-    for (size_t i = 0; i < module->track_count; i++) {
-        free(module->tracks[i].data);
+    if (module->tracks != nullptr) {
+        for (size_t i = 0; i < module->track_count; i++) {
+            free(module->tracks[i].data);
+        }
     }
     free(module->tracks);
     module->tracks = nullptr;
@@ -776,9 +787,11 @@ static void ma_module_cleanup(MaModule* module) {
     module->instruments = nullptr;
     module->instrument_count = 0;
 
-    for (size_t i = 0; i < module->sample_count; i++) {
-        if (module->samples[i].sample_data != s_empty_sample) {
-            free((void*)module->samples[i].sample_data);
+    if (module->samples != nullptr) {
+        for (size_t i = 0; i < module->sample_count; i++) {
+            if (module->samples[i].sample_data != s_empty_sample) {
+                free((void*)module->samples[i].sample_data);
+            }
         }
     }
     free(module->samples);
@@ -962,7 +975,7 @@ static void ma_do_adsr(const MaInstrument* instr, MaVoiceInfo* voice) {
         int new_volume = voice->volume + instr->attack;
         int decay_sustain = (instr->decay_sustain & 0xf0) | 0x0f;
 
-        if (new_volume >= decay_sustain) {
+        if (new_volume > decay_sustain) {
             voice->flag |= VoiceFlag_Release;
             new_volume = instr->decay_sustain << 4;
         }
@@ -1074,7 +1087,7 @@ static void ma_do_voice(MaPlayer* player, MaVoiceInfo* voice) {
 
 static void ma_voice_wrapped(MaPlayer* player, const MaVoiceInfo* voice) {
     player->wrapped_mask |= (uint8_t)(1u << voice->channel_number);
-    if (player->wrapped_mask == 0x0f) {
+    if ((player->wrapped_mask | player->inactive_mask) == 0x0f) {
         player->wrapped_mask = 0;
         player->loop_count++;
     }
@@ -1093,6 +1106,16 @@ static bool ma_get_next_row_in_track(MaPlayer* player, MaVoiceInfo* voice) {
 
     const MaPositionInfo* position_info = &voice->position_list[voice->current_position];
     if (position_info->track_number == 0xfe) {
+        const uint8_t bit = (uint8_t)(1u << voice->channel_number);
+        if ((player->inactive_mask & bit) == 0) {
+            player->inactive_mask |= bit;
+            if (player->inactive_mask == 0x0f) {
+                player->ended = true;
+            } else if ((player->wrapped_mask | player->inactive_mask) == 0x0f) {
+                player->wrapped_mask = 0;
+                player->loop_count++;
+            }
+        }
         return true;
     }
 
@@ -1290,9 +1313,7 @@ static void ma_player_init_state(MaPlayer* player, int subsong) {
     player->ended = false;
     player->loop_count = 0;
     player->wrapped_mask = 0;
-    for (int i = 0; i < MA_VOICES; i++) {
-        player->channel_end[i] = false;
-    }
+    player->inactive_mask = 0;
 
     player->playing_info = (MaGlobalPlayingInfo) {
         .master_volume = 64,
@@ -1317,7 +1338,7 @@ static void ma_player_init_state(MaPlayer* player, int subsong) {
         voice->current_instrument = (player->module->instrument_count > 0) ? &player->module->instruments[0] : nullptr;
         voice->transpose = (pos_len > 0) ? pos_list[0].transpose : 0;
         if (pos_len == 0) {
-            player->wrapped_mask |= (uint8_t)(1u << i);
+            player->inactive_mask |= (uint8_t)(1u << i);
         }
     }
 }
@@ -1565,6 +1586,36 @@ void ma_instrument_set_param(MaModule* module, int index, const char* param, flo
 
 int ma_sample_count(const MaModule* module) {
     return module == nullptr ? 0 : (int)module->sample_count;
+}
+
+bool ma_instrument_pcm(const MaModule* module, int index, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                       uint32_t* loop_length) {
+    if (module == nullptr || index < 0 || index >= (int)module->instrument_count) {
+        return false;
+    }
+    const uint8_t number = module->instruments[index].sample_number;
+    if (number >= module->sample_count) {
+        return false;
+    }
+    const MaSample* sample = &module->samples[number];
+    if (sample->sample_data == s_empty_sample || sample->length == 0) {
+        return false;
+    }
+    *data = sample->sample_data;
+    *length = (uint32_t)sample->length * 2u;
+    // a repeat of one word is the sample's last word held, no loop
+    if (sample->loop_length <= 1 || sample->loop_length > sample->length) {
+        *loop_start = 0;
+        *loop_length = 0;
+    } else if (sample->length <= MA_WAVE_MAX_WORDS) {
+        // a waveform: the voice loops a window of it, which the wave length modifier moves around the whole cycle
+        *loop_start = 0;
+        *loop_length = *length;
+    } else {
+        *loop_start = (uint32_t)(sample->length - sample->loop_length) * 2u;
+        *loop_length = (uint32_t)sample->loop_length * 2u;
+    }
+    return true;
 }
 
 const char* ma_sample_name(const MaModule* module, int index) {

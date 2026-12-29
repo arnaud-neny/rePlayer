@@ -103,7 +103,8 @@ static uint32_t zoundmonitor_voice_info(void* user_data, NuadeVoiceInfo* out, ui
 
 static NuadeTrackerInfoResult zoundmonitor_tracker_info(void* user_data, const NuadePosition* at) {
     const ZmPlayer* player = (const ZmPlayer*)user_data;
-    if ((int)at->order >= zm_order_count(player)) {
+    const int count = zm_order_count(player);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return (NuadeTrackerInfoResult) { 0 };
     }
     return (NuadeTrackerInfoResult) { .valid = true,
@@ -139,10 +140,34 @@ static NuadePatternCell zoundmonitor_cell(const void* ctx, uint32_t order, uint3
 static uint32_t zoundmonitor_tracker_cells(void* user_data, const NuadePosition* at, uint32_t channel, int32_t row_lo,
                                            int32_t row_hi, NuadePatternCell* out, uint32_t cap) {
     const ZmPlayer* player = (const ZmPlayer*)user_data;
-    if ((int)at->order >= zm_order_count(player)) {
+    const int count = zm_order_count(player);
+    if (count <= 0 || at->order >= (uint32_t)count) {
         return 0;
     }
     return nuade_tracker_fill(at, ZM_VOICES, ZM_ROWS, channel, row_lo, row_hi, out, cap, zoundmonitor_cell, user_data);
+}
+
+static uint32_t zoundmonitor_sample_count(void* user_data) {
+    (void)user_data;
+    return ZM_INSTRUMENTS;
+}
+
+static bool zoundmonitor_sample_get(void* user_data, uint32_t n, NuadeExportSample* out) {
+    const ZmPlayer* player = (const ZmPlayer*)user_data;
+    const int8_t* data;
+    uint32_t length, loop_start, loop_length;
+    if (!zm_instrument_pcm(player, (int)n, &data, &length, &loop_start, &loop_length)) {
+        return false;
+    }
+    const char* name = zm_instrument_name(player, (int)n);
+    *out = (NuadeExportSample) { .index = n,
+                                 .name = name[0] != '\0' ? name : nullptr,
+                                 .data = data,
+                                 .frames = length,
+                                 .bits = 8,
+                                 .loop_start = loop_start,
+                                 .loop_frames = loop_length };
+    return true;
 }
 
 const NuadePlayer nuade_player_zoundmonitor = {
@@ -161,6 +186,8 @@ const NuadePlayer nuade_player_zoundmonitor = {
     .voice_info = zoundmonitor_voice_info,
     .tracker_info = zoundmonitor_tracker_info,
     .tracker_cells = zoundmonitor_tracker_cells,
+    .sample_count = zoundmonitor_sample_count,
+    .sample_get = zoundmonitor_sample_get,
 };
 
 ZmPlayer* zm_from_nuade(NuadeSong* song) {

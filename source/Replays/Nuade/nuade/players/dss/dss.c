@@ -178,7 +178,6 @@ static void dss_ch_play(DssChannel* c, int8_t* data, uint32_t data_size, uint32_
 static void dss_ch_set_loop(DssChannel* c, uint32_t start, uint32_t len) {
     c->loop_start = start;
     c->loop_length = len;
-    c->sample_length = start + len;
 }
 
 static void dss_ch_set_period(DssChannel* c, uint16_t p) {
@@ -284,8 +283,7 @@ static void dss_setup_portamento(uint16_t period, DssVoiceInfo* v) {
 
 static void dss_play_sample(DssVoiceInfo* v, DssChannel* c) {
     if (v->sample_data && v->sample_length > 0) {
-        dss_ch_play(c, v->sample_data, v->sample_data_size, v->sample_start_offset,
-                    (uint32_t)((v->sample_length + v->loop_length) * 2));
+        dss_ch_play(c, v->sample_data, v->sample_data_size, v->sample_start_offset, (uint32_t)(v->sample_length * 2));
         if (v->loop_length != 0)
             dss_ch_set_loop(c, v->loop_start, v->loop_length * 2U);
     }
@@ -294,16 +292,20 @@ static void dss_play_sample(DssVoiceInfo* v, DssChannel* c) {
 static void dss_do_portamento(DssVoiceInfo* v, DssChannel* c) {
     if (v->portamento_end_period != 0) {
         if (v->portamento_direction) {
-            v->pitch_period -= v->portamento_speed;
-            if (v->pitch_period <= v->portamento_end_period) {
+            int32_t period = (int32_t)v->pitch_period - (int32_t)v->portamento_speed;
+            if (period <= (int32_t)v->portamento_end_period) {
                 v->pitch_period = v->portamento_end_period;
                 v->portamento_end_period = 0;
+            } else {
+                v->pitch_period = (uint16_t)period;
             }
         } else {
-            v->pitch_period += v->portamento_speed;
-            if (v->pitch_period >= v->portamento_end_period) {
+            int32_t period = (int32_t)v->pitch_period + (int32_t)v->portamento_speed;
+            if (period >= (int32_t)v->portamento_end_period) {
                 v->pitch_period = v->portamento_end_period;
                 v->portamento_end_period = 0;
+            } else {
+                v->pitch_period = (uint16_t)period;
             }
         }
 
@@ -324,28 +326,30 @@ static void dss_eff_arpeggio(DssModule* m, DssVoiceInfo* v, DssChannel* c) {
         return;
     }
     int arp_offset = (arp == 1) ? (v->effect_arg & 0x0f) : (v->effect_arg >> 4);
-    (void)arp_offset;
-    // Find period in table and offset
+    uint16_t min_period = dss_period_limits[v->fine_tune][1];
     for (int i = 0; i < 48; i++) {
-        uint16_t p = dss_periods[v->fine_tune][i];
-        if (p == dss_period_limits[v->fine_tune][1] || p == v->pitch_period) {
-            dss_ch_set_period(c, p);
+        int idx = i + arp_offset;
+        uint16_t arped = idx < 48 ? dss_periods[v->fine_tune][idx] : min_period;
+        if (arped == min_period || dss_periods[v->fine_tune][i] == v->pitch_period) {
+            dss_ch_set_period(c, arped);
             break;
         }
     }
 }
 
 static void dss_eff_slide_up(DssModule* m, DssVoiceInfo* v, DssChannel* c) {
-    v->pitch_period -= v->effect_arg;
-    if (v->pitch_period < dss_period_limits[v->fine_tune][1])
-        v->pitch_period = dss_period_limits[v->fine_tune][1];
+    int32_t period = (int32_t)v->pitch_period - (int32_t)v->effect_arg;
+    if (period < (int32_t)dss_period_limits[v->fine_tune][1])
+        period = dss_period_limits[v->fine_tune][1];
+    v->pitch_period = (uint16_t)period;
     dss_apply_pitch_period(m, v, c);
 }
 
 static void dss_eff_slide_down(DssModule* m, DssVoiceInfo* v, DssChannel* c) {
-    v->pitch_period += v->effect_arg;
-    if (v->pitch_period > dss_period_limits[v->fine_tune][0])
-        v->pitch_period = dss_period_limits[v->fine_tune][0];
+    int32_t period = (int32_t)v->pitch_period + (int32_t)v->effect_arg;
+    if (period > (int32_t)dss_period_limits[v->fine_tune][0])
+        period = dss_period_limits[v->fine_tune][0];
+    v->pitch_period = (uint16_t)period;
     dss_apply_pitch_period(m, v, c);
 }
 
@@ -634,7 +638,7 @@ static void dss_setup_instrument(DssModule* m, DssTrackLine* tl, DssVoiceInfo* v
 
         if (v->sample_data && v->sample_length > 0) {
             dss_ch_play(c, v->sample_data, v->sample_data_size, v->sample_start_offset,
-                        (uint32_t)((v->sample_length + v->loop_length) * 2));
+                        (uint32_t)(v->sample_length * 2));
 
             period = dss_adjust_fine_tune(period, v);
             v->pitch_period = period;
@@ -881,6 +885,8 @@ static bool dss_load(DssModule* m, const uint8_t* data, size_t size) {
             return false;
         s->data_size = (uint32_t)total;
         memcpy(s->data, r.data + r.pos, (size_t)total);
+        // 68k DigitalSoundStudio init clears the first 4 bytes of every sample
+        memset(s->data, 0, total < 4 ? (size_t)total : 4);
         r.pos += (size_t)total;
     }
 
@@ -910,6 +916,7 @@ static void dss_initialize_sound(DssModule* m, int start_pos) {
 
     for (int i = 0; i < 4; i++) {
         memset(&m->voices[i], 0, sizeof(DssVoiceInfo));
+        m->voices[i].loop_row = -1;
         memset(&m->channels[i], 0, sizeof(DssChannel));
     }
 
@@ -932,23 +939,32 @@ static void dss_sync_voice(DssModule* m, uint32_t index) {
                 .length = c->sample_length < c->sample_data_size ? c->sample_length : c->sample_data_size,
                 .loop_start = c->loop_start,
                 .loop_length = c->loop_length };
+        bool queue_loop = false;
         if (c->play_pending) {
-            nuade_voice_play(m->nuade_voices, index, &sample, c->sample_offset);
-        } else {
+            const NuadeSample head = { .data = sample.data,
+                                       .format = NuadeSampleFormat_S8,
+                                       .length = sample.length,
+                                       .loop_start = 0,
+                                       .loop_length = 0 };
+            nuade_voice_play(m->nuade_voices, index, &head, c->sample_offset);
+            queue_loop = true;
+        } else if (nuade_voice_is_playing(m->nuade_voices, index)
+                   && (c->handed.length != sample.length || c->handed.loop_start != sample.loop_start
+                       || c->handed.loop_length != sample.loop_length)) {
             // A row can change the loop of the sample that is already playing. Paula latches the new pointers and
             // length when the current pass ends, then repeats from there: a queued sample of just the loop.
-            if (nuade_voice_is_playing(m->nuade_voices, index)
-                && (c->handed.length != sample.length || c->handed.loop_start != sample.loop_start
-                    || c->handed.loop_length != sample.loop_length)
-                && sample.loop_length != 0 && sample.loop_start <= sample.length
-                && sample.loop_length <= sample.length - sample.loop_start) {
-                const NuadeSample repeat = { .data = (const int8_t*)sample.data + sample.loop_start,
-                                             .format = NuadeSampleFormat_S8,
-                                             .length = sample.loop_length,
-                                             .loop_start = 0,
-                                             .loop_length = sample.loop_length };
-                nuade_voice_queue(m->nuade_voices, index, &repeat);
-            }
+            queue_loop = true;
+        }
+        if (queue_loop && sample.loop_length != 0 && sample.loop_start < c->sample_data_size) {
+            uint32_t rlen = sample.loop_length;
+            if (rlen > c->sample_data_size - sample.loop_start)
+                rlen = c->sample_data_size - sample.loop_start;
+            const NuadeSample repeat = { .data = (const int8_t*)sample.data + sample.loop_start,
+                                         .format = NuadeSampleFormat_S8,
+                                         .length = rlen,
+                                         .loop_start = 0,
+                                         .loop_length = rlen };
+            nuade_voice_queue(m->nuade_voices, index, &repeat);
         }
         c->handed = sample;
     }
@@ -1085,7 +1101,15 @@ DssVoiceState dss_voice_state(const DssModule* module, int channel) {
 }
 
 DssCell dss_pattern_cell(const DssModule* module, int position, int channel, int row) {
-    const DssTrackLine* line = &module->patterns[module->positions[position]].tracks[channel][row];
+    if (module == nullptr || position < 0 || position >= module->num_positions || channel < 0 || channel >= 4 || row < 0
+        || row >= 64) {
+        return (DssCell) { 0 };
+    }
+    const int pattern = module->positions[position];
+    if (pattern < 0 || pattern >= module->num_patterns) {
+        return (DssCell) { 0 };
+    }
+    const DssTrackLine* line = &module->patterns[pattern].tracks[channel][row];
     return (DssCell) {
         .period = line->period, .sample = line->sample, .effect = (uint8_t)line->effect, .effect_arg = line->effect_arg
     };
@@ -1132,6 +1156,33 @@ const char* dss_get_instrument_name(const DssModule* module, int inst) {
     if (!module || inst < 0 || inst >= 31)
         return "";
     return module->samples[inst].name;
+}
+
+bool dss_instrument_pcm(const DssModule* module, int inst, const int8_t** data, uint32_t* length, uint32_t* loop_start,
+                        uint32_t* loop_length) {
+    if (!module || inst < 0 || inst >= 31)
+        return false;
+    const DssSample* s = &module->samples[inst];
+    if (s->data == nullptr || s->length == 0 || s->start_offset > s->data_size)
+        return false;
+    uint32_t size = (uint32_t)s->length * 2;
+    *loop_start = 0;
+    *loop_length = 0;
+    if (s->loop_length > 1) {
+        // the loop part is stored behind the first part
+        size += (uint32_t)s->loop_length * 2;
+        *loop_start = s->loop_start;
+        *loop_length = (uint32_t)s->loop_length * 2;
+    }
+    if (size > s->data_size - s->start_offset)
+        size = s->data_size - s->start_offset;
+    if (*loop_length != 0 && (*loop_start >= size || *loop_length > size - *loop_start)) {
+        *loop_start = 0;
+        *loop_length = 0;
+    }
+    *data = s->data + s->start_offset;
+    *length = size;
+    return true;
 }
 
 float dss_get_instrument_param(const DssModule* module, int inst, const char* param) {
