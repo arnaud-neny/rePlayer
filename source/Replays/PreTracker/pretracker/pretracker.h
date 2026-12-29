@@ -10,6 +10,7 @@
 
 #define PRE_MAX_WAVES 24
 #define PRE_MAX_INSTRUMENTS 32
+#define PRE_MAX_INSTRUMENT_NAMES 64 // rePlayer: PreTracker 2
 #define PRE_NAME_MAX_LEN 24 // 23 chars + null terminator
 
 typedef struct PreSongMetadata {
@@ -21,7 +22,7 @@ typedef struct PreSongMetadata {
     uint8_t num_subsongs;
     uint8_t num_instruments;
     char wave_names[PRE_MAX_WAVES][PRE_NAME_MAX_LEN];
-    char instrument_names[PRE_MAX_INSTRUMENTS][PRE_NAME_MAX_LEN];
+    char instrument_names[PRE_MAX_INSTRUMENT_NAMES][PRE_NAME_MAX_LEN]; // rePlayer: 64 names for PreTracker 2
 } PreSongMetadata;
 
 // A single decoded track cell (unpacked from the 3-byte packed format).
@@ -59,6 +60,11 @@ typedef enum {
 // Lifecycle
 struct PreSong* pre_song_create(const uint8_t* data, uint32_t size);
 void pre_song_destroy(struct PreSong* song);
+
+// rePlayer begin
+// True when the song has been made with PreTracker 2
+bool pre_song_is_v2(const struct PreSong* song);
+// rePlayer end
 
 // Configuration (call before pre_song_start, or between restarts)
 void pre_song_set_subsong(struct PreSong* song, int subsong);

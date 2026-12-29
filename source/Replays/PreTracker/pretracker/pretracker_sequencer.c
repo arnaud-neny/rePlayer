@@ -499,7 +499,7 @@ static void process_subloop(PerChannelData* pcd, PlayerState* player) {
     if (subloop_len != 0) {
         pcd->out.length = subloop_len;
         u16 subloop_step = scale_offset(read_be16((const u8*)&wi->subloop_step));
-        u16 d1_offset;
+        u16 d1_offset = 0;
         bool move_subloop = false;
 
         if (pcd->wave_offset != 0 && wi->allow_9xx) {
@@ -1261,6 +1261,13 @@ static bool update_instrument_channel(PlayerState* player, SongState* song, int*
 // Called once per 50 Hz tick. The ordering mirrors the original player.
 
 void pretracker_player_tick(PlayerState* player) {
+    // rePlayer begin
+    if (player->v2) {
+        pretracker_v2_tick(player);
+        return;
+    }
+    // rePlayer end
+
     SongState* song = player->my_song;
 
     if (player->pat_stopped) {

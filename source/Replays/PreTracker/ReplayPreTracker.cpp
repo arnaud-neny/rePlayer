@@ -5,6 +5,8 @@
 // pretracker_mixer.c
 // pretracker_parse.c
 // pretracker_sequencer.c
+// and a new file for the PreTracker 2 songs
+// pretracker_v2.c
 #include "ReplayPreTracker.h"
 
 #include <Audio/AudioTypes.inl.h>
@@ -19,10 +21,11 @@ namespace rePlayer
         .replayId = eReplay::PreTracker,
         .name = "PreTracker",
         .extensions = "prt;pt",
-        .about = "PreTracker 1.5\nCopyright (c) Original PreTracker format and player by Pink/Abyss\n"
+        .about = "PreTracker 1.5 & 2.0\nCopyright (c) Original PreTracker format and player by Pink/Abyss\n"
             "Copyright (c) 2022 Amiga / 68k replayer Raspberry Casket by Chris 'platon42' Hodges\n"
-            "Copyright (c) 2026 C port by Daniel Collin",
-        .settings = "PreTracker 1.5",
+            "Copyright (c) 2026 PreTracker 1.5 C port by Daniel Collin\n"
+            "Copyright (c) 2026 PreTracker 2.0 C port by Arnaud Neny",
+        .settings = "PreTracker 1.5 & 2.0",
         .init = ReplayPreTracker::Init,
         .load = ReplayPreTracker::Load,
         .displaySettings = ReplayPreTracker::DisplaySettings,
@@ -36,7 +39,7 @@ namespace rePlayer
         window.RegisterSerializedData(ms_stereoSeparation, "ReplayPreTrackerStereoSeparation");
         window.RegisterSerializedData(ms_surround, "ReplayPreTrackerSurround");
         window.RegisterSerializedData(ms_filter, "ReplayPreTrackerFilter");
-        window.RegisterSerializedData(ms_surround, "ReplayPreTrackerPatterns");
+        window.RegisterSerializedData(ms_patterns, "ReplayPreTrackerPatterns");
 
         return false;
     }
@@ -49,7 +52,7 @@ namespace rePlayer
         auto data = stream->Read();
         if (auto* song = pre_song_create(data.Items(), data.NumItems()))
             return new ReplayPreTracker(song, pre_song_create(data.Items(), data.NumItems()), data[3]);
-		return nullptr;
+        return nullptr;
     }
 
     bool ReplayPreTracker::DisplaySettings()
@@ -100,7 +103,7 @@ namespace rePlayer
         char buf[8];
         sprintf(buf, "%02x", version);
         m_type += buf;
-        m_type += "\nPreTracker 1.5";
+        m_type += pre_song_is_v2(song1) ? "\nPreTracker 2.0" : "\nPreTracker 1.5";
     }
 
     uint32_t ReplayPreTracker::Render(StereoSample* output, uint32_t numSamples)
@@ -115,11 +118,11 @@ namespace rePlayer
     void ReplayPreTracker::ResetPlayback()
     {
         for (auto* song : m_songs)
-		{
-			pre_song_set_subsong(song, int(m_subsongIndex));
-			pre_song_set_sample_rate(song, kSampleRate);
-			pre_song_start(song);
-		}
+        {
+            pre_song_set_subsong(song, int(m_subsongIndex));
+            pre_song_set_sample_rate(song, kSampleRate);
+            pre_song_start(song);
+        }
         m_surround.Reset();
     }
 
@@ -305,18 +308,18 @@ namespace rePlayer
 
                     char notename[4] = "...";
                     if (has_cell)
-					{
-						static const char* names[12] = { "C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-" };
-						if (source.note == 0x3d)
-						{
-							notename[0] = notename[1] = notename[2] = '=';
-						}
-						else if(source.note != 0)
-						{
-							int value = source.note - 1;
-							sprintf(notename, "%s%d", names[value % 12], value / 12 + 1);
-						}
-					}
+                    {
+                        static const char* names[12] = { "C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-" };
+                        if (source.note == 0x3d)
+                        {
+                            notename[0] = notename[1] = notename[2] = '=';
+                        }
+                        else if(source.note != 0)
+                        {
+                            int value = source.note - 1;
+                            sprintf(notename, "%s%d", names[value % 12], value / 12 + 1);
+                        }
+                    }
 
                     if (flags & Patterns::kEnableColors)
                     {

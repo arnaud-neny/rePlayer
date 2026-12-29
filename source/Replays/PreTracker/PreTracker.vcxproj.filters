@@ -32,6 +32,9 @@
     <ClCompile Include="pretracker\pretracker_tables.c">
       <Filter>Source Files\pretracker</Filter>
     </ClCompile>
+    <ClCompile Include="pretracker\pretracker_v2.c">
+      <Filter>Source Files\pretracker</Filter>
+    </ClCompile>
     <ClCompile Include="pretracker\pretracker_wavegen.c">
       <Filter>Source Files\pretracker</Filter>
     </ClCompile>

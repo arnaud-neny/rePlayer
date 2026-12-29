@@ -37,6 +37,7 @@ static inline f32 pretracker_clamp_sample(f32 x) {
 typedef struct SongState SongState;
 typedef struct PlayerState PlayerState;
 typedef struct MixerState MixerState;
+typedef struct PreTrackerV2 PreTrackerV2; // rePlayer
 
 // Constants matching raspberry_casket.asm
 #define MAX_VOLUME 64
@@ -330,6 +331,7 @@ typedef struct {
     f32* sample_data;   // resolved pointer to sample data
     f32* loop_data;     // loop buffer (set on trigger, used on first DMA reload)
     u32 sample_length;  // playback length in bytes
+    u32 loop_length;    // length to use with loop_data // rePlayer
     u32 loop_offset;    // loop start offset (0xFFFF = no loop)
     bool active;        // channel producing sound
     f32 volume;         // final volume as float 0..1
@@ -381,6 +383,7 @@ struct PlayerState {
     u8 wg_chord_pitches[4];
     i32 wg_osc_speed;
     f32 wg_flt_taps[4];
+    PreTrackerV2* v2; // rePlayer: not null when the song is a PreTracker 2 one
 };
 
 // Top-level mixer state
@@ -416,3 +419,12 @@ void pretracker_mixer_start(MixerState* mixer, const PlayerState* player, const 
 int  pretracker_mixer_render(PlayerState* player, MixerState* mixer, f32* buffer, int num_frames, f32** scopes, int num_scopes);
 int  pretracker_mixer_muted(PlayerState* player, MixerState* mixer, int num_frames); // rePlayer
 bool pretracker_player_is_finished(const PlayerState* player);
+
+// rePlayer begin: PreTracker 2
+PreTrackerV2* pretracker_v2_create(PlayerState* player, SongState* song, const u8* data, u32 size, f32** sample_buffer);
+void pretracker_v2_destroy(PreTrackerV2* v2);
+void pretracker_v2_start(PlayerState* player, SongState* song, int subsong);
+void pretracker_v2_tick(PlayerState* player);
+bool pretracker_v2_get_cell(const PreTrackerV2* v2, u8 track, u8 row, PreTrackCell* cell);
+void pretracker_v2_get_playback_state(const PreTrackerV2* v2, PrePlaybackState* state);
+// rePlayer end
