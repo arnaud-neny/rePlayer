@@ -15,12 +15,6 @@ This is a C port of the [Raspberry Casket](https://github.com/chrisly42/raspberr
 
 Licensed under MIT (see `LICENSE`).
 
-## PreTracker 2 (rePlayer addition)
-
-PreTracker 2 modules (`.prt` files saved by the tool) are played by `pretracker_v2.c`, reverse engineered from `PreTracker2.exe`. The version is detected by `pre_song_create` and the API is the same for both. The songs exported by the tool for the Amiga player (`.bin`) are not supported.
-
-The Reverb node of the wave synth is ported from the Amiga replayer (`Prt2Player.bin`), as `PreTracker2.exe` ignores it: the songs using it sound like on the Amiga, not like in the tool.
-
 ## Files
 
 - `pretracker.h` — public API.
@@ -28,7 +22,6 @@ The Reverb node of the wave synth is ported from the Amiga replayer (`Prt2Player
 - `pretracker_parse.c` — module validation and parsing.
 - `pretracker_wavegen.c` — oscillator and waveform synthesis.
 - `pretracker_sequencer.c` — pattern, instrument, ADSR, and tick processing.
-- `pretracker_v2.c` — PreTracker 2 modules (`PRT` version 0x20): parsing, waveform synthesis and tick processing (rePlayer addition).
 - `pretracker_mixer.c` — interpolation and stereo rendering.
 - `pretracker_tables.c` — immutable playback coefficient data.
 - `pretracker_internal.h` — internal structures (not part of the public API).

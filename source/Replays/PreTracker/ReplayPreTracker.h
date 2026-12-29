@@ -31,6 +31,8 @@ namespace rePlayer
                     uint32_t surround : 1;
                     uint32_t overrideFilter : 1;
                     uint32_t filter : 1;
+                    uint32_t overrideWaveQuality : 1;
+                    uint32_t waveQuality : 1;
                 };
             };
 
@@ -75,6 +77,7 @@ namespace rePlayer
         static int32_t ms_stereoSeparation;
         static int32_t ms_surround;
         static int32_t ms_filter;
+        static int32_t ms_waveQuality;
         static int32_t ms_patterns;
     };
 }

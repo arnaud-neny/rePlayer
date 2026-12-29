@@ -5,8 +5,6 @@
 // pretracker_mixer.c
 // pretracker_parse.c
 // pretracker_sequencer.c
-// and a new file for the PreTracker 2 songs
-// pretracker_v2.c
 #include "ReplayPreTracker.h"
 
 #include <Audio/AudioTypes.inl.h>
@@ -21,11 +19,10 @@ namespace rePlayer
         .replayId = eReplay::PreTracker,
         .name = "PreTracker",
         .extensions = "prt;pt",
-        .about = "PreTracker 1.5 & 2.0\nCopyright (c) Original PreTracker format and player by Pink/Abyss\n"
+        .about = "PreTracker\nCopyright (c) Original PreTracker format and player by Pink/Abyss\n"
             "Copyright (c) 2022 Amiga / 68k replayer Raspberry Casket by Chris 'platon42' Hodges\n"
-            "Copyright (c) 2026 PreTracker 1.5 C port by Daniel Collin\n"
-            "Copyright (c) 2026 PreTracker 2.0 C port by Arnaud Neny",
-        .settings = "PreTracker 1.5 & 2.0",
+            "Copyright (c) 2026 C port by Daniel Collin",
+        .settings = "PreTracker",
         .init = ReplayPreTracker::Init,
         .load = ReplayPreTracker::Load,
         .displaySettings = ReplayPreTracker::DisplaySettings,
@@ -39,6 +36,7 @@ namespace rePlayer
         window.RegisterSerializedData(ms_stereoSeparation, "ReplayPreTrackerStereoSeparation");
         window.RegisterSerializedData(ms_surround, "ReplayPreTrackerSurround");
         window.RegisterSerializedData(ms_filter, "ReplayPreTrackerFilter");
+        window.RegisterSerializedData(ms_waveQuality, "ReplayPreTrackerWaveQuality");
         window.RegisterSerializedData(ms_patterns, "ReplayPreTrackerPatterns");
 
         return false;
@@ -63,6 +61,8 @@ namespace rePlayer
         changed |= ImGui::Combo("Output", &ms_surround, surround, NumItemsOf(surround));
         const char* const filter[] = { "Default", "Sinc" };
         changed |= ImGui::Combo("Filter", &ms_filter, filter, NumItemsOf(filter));
+        const char* const waveQuality[] = { "Hifi", "Amiga" };
+        changed |= ImGui::Combo("Wave Quality", &ms_waveQuality, waveQuality, NumItemsOf(waveQuality));
         const char* const patterns[] = { "Disable", "Enable" };
         changed |= ImGui::Combo("Show Patterns", &ms_patterns, patterns, NumItemsOf(patterns));
         return changed;
@@ -79,6 +79,8 @@ namespace rePlayer
             ms_surround, "Output: Stereo", "Output: Surround");
         ComboOverride("Filter", GETSET(entry, overrideFilter), GETSET(entry, filter),
             ms_filter, "Default Filter", "Sinc filter");
+        ComboOverride("WaveQuality", GETSET(entry, overrideWaveQuality), GETSET(entry, waveQuality),
+            ms_filter, "Hifi Wave Qulity", "Amiga Wave Quality");
 
         context.metadata.Update(entry, entry->value == 0);
     }
@@ -86,6 +88,7 @@ namespace rePlayer
     int32_t ReplayPreTracker::ms_stereoSeparation = 100;
     int32_t ReplayPreTracker::ms_surround = 1;
     int32_t ReplayPreTracker::ms_filter = 0;
+    int32_t ReplayPreTracker::ms_waveQuality = 0;
     int32_t ReplayPreTracker::ms_patterns = 1;
 
     ReplayPreTracker::~ReplayPreTracker()
@@ -103,7 +106,7 @@ namespace rePlayer
         char buf[8];
         sprintf(buf, "%02x", version);
         m_type += buf;
-        m_type += pre_song_is_v2(song1) ? "\nPreTracker 2.0" : "\nPreTracker 1.5";
+        m_type += version >= 0x20 ? "\nPreTracker 2.0" : "\nPreTracker 1.5";
     }
 
     uint32_t ReplayPreTracker::Render(StereoSample* output, uint32_t numSamples)

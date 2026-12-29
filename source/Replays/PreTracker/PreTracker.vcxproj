@@ -196,9 +196,10 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClCompile Include="pretracker\pretracker_mixer.c" />
     <ClCompile Include="pretracker\pretracker_parse.c" />
     <ClCompile Include="pretracker\pretracker_sequencer.c" />
+    <ClCompile Include="pretracker\pretracker_sequencer_v2.c" />
     <ClCompile Include="pretracker\pretracker_tables.c" />
-    <ClCompile Include="pretracker\pretracker_v2.c" />
     <ClCompile Include="pretracker\pretracker_wavegen.c" />
+    <ClCompile Include="pretracker\pretracker_wavegen_v2.c" />
     <ClCompile Include="ReplayPreTracker.cpp" />
   </ItemGroup>
   <ItemGroup>

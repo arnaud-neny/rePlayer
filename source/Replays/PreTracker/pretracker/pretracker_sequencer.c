@@ -142,8 +142,8 @@ void pretracker_player_init(PlayerState* player, f32* sample_buffer, SongState* 
 
     u16* period = player->period_table;
     for (int note = 0; note < 3 * NOTES_IN_OCTAVE; note++) {
-        i32 current = (i32)s_period_table[note] << 16;
-        i32 increment = ((i32)s_period_table[note + 1] - (i32)s_period_table[note]) << 16;
+        i32 current = (i32)s_period_table[note] * 65536;
+        i32 increment = ((i32)s_period_table[note + 1] - (i32)s_period_table[note]) * 65536;
         increment >>= 4;
         for (int fine = 0; fine < 16; fine++) {
             *period++ = (u16)((u32)current >> 16);
@@ -359,6 +359,8 @@ static bool process_track_delay(PerChannelData* pcd, PlayerState* player, int* c
 
 static void process_pitch(PerChannelData* pcd, PlayerState* player) {
     WaveInfo* wi = pcd->waveinfo_ptr;
+    if (!wi)
+        return;
 
     i16 d0_pitch = pcd->inst_pitch - 0x10;
     if (!pcd->inst_pitch_pinned) {
@@ -494,12 +496,14 @@ static void process_pitch(PerChannelData* pcd, PlayerState* player) {
 
 static void process_subloop(PerChannelData* pcd, PlayerState* player) {
     WaveInfo* wi = pcd->waveinfo_ptr;
+    if (!wi)
+        return;
     u16 subloop_len = scale_offset(read_be16((const u8*)&wi->subloop_len));
 
     if (subloop_len != 0) {
         pcd->out.length = subloop_len;
         u16 subloop_step = scale_offset(read_be16((const u8*)&wi->subloop_step));
-        u16 d1_offset = 0;
+        u16 d1_offset;
         bool move_subloop = false;
 
         if (pcd->wave_offset != 0 && wi->allow_9xx) {
@@ -603,14 +607,19 @@ static InstrumentStep decode_instrument_step(const u8* data) {
 
 static void activate_wave(PerChannelData* pcd, SongState* song, PlayerState* player,
                           u16 wave_idx, WaveActivationPolicy policy) {
+    if (song->num_waves == 0 || wave_idx >= song->num_waves)
+        return;
+    WaveInfo* wi = policy == WAVE_ACTIVATE_FALLBACK ? song->waveinfo_ptr : song->waveinfo_table[wave_idx];
+    f32* wave_ptr = player->wave_sample_table[wave_idx];
+    if (wi == NULL || wave_ptr == NULL)
+        return;
+
     u16 previous_loop = pcd->inst_loop_offset;
     pcd->inst_wave_num = wave_idx << 2;
-    WaveInfo* wi = policy == WAVE_ACTIVATE_FALLBACK ? song->waveinfo_ptr : song->waveinfo_table[wave_idx];
     pcd->waveinfo_ptr = wi;
     pcd->out.trigger = pcd->channel_mask;
     player->trigger_mask |= pcd->channel_mask;
 
-    f32* wave_ptr = player->wave_sample_table[wave_idx];
     if (policy == WAVE_ACTIVATE_SYNC) {
         u16 loop_off = scale_offset(read_be16((const u8*)&wi->loop_offset));
         u16 subloop = scale_offset(read_be16((const u8*)&wi->subloop_len));
@@ -1261,13 +1270,6 @@ static bool update_instrument_channel(PlayerState* player, SongState* song, int*
 // Called once per 50 Hz tick. The ordering mirrors the original player.
 
 void pretracker_player_tick(PlayerState* player) {
-    // rePlayer begin
-    if (player->v2) {
-        pretracker_v2_tick(player);
-        return;
-    }
-    // rePlayer end
-
     SongState* song = player->my_song;
 
     if (player->pat_stopped) {

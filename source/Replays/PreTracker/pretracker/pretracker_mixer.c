@@ -66,8 +66,14 @@ static inline f32 sinc_interpolate(const f32* data, u32 data_len, f64 frac_pos) 
 
 void pretracker_mixer_init(MixerState* mixer, u32 output_rate) {
     memset(mixer, 0, sizeof(MixerState));
+    if (output_rate == 0) {
+        output_rate = 1;
+    }
     mixer->output_rate = output_rate;
     mixer->samples_per_tick = output_rate / 50;
+    if (mixer->samples_per_tick == 0) {
+        mixer->samples_per_tick = 1;
+    }
     mixer->samples_until_tick = 0;
     mixer->solo_channel = -1;
     mixer->stereo_mix = 0.0f;
@@ -103,44 +109,6 @@ void pretracker_mixer_start(MixerState* mixer, const PlayerState* player, const 
 
 }
 
-// rePlayer begin
-// PreTracker 2: the length of the loop can change without any trigger, and a non-triggered one-shot ends the current loop
-
-static bool mixer_get_sample_v2(const PlayerState* player, const MixerState* mixer, u32 offset, f32** data, u32* length) {
-    if (offset + 1 >= mixer->sample_buffer_size)
-        return false;
-    if (*length > mixer->sample_buffer_size - offset)
-        *length = mixer->sample_buffer_size - offset;
-    *data = player->sample_buffer_ptr + offset;
-    return *length > 1;
-}
-
-static void mixer_sync_channel_v2(PlayerState* player, MixerState* mixer, int ch) {
-    OutputChannelData* out = &player->channeldata[ch].out;
-    MixerChannel* mc = &mixer->channels[ch];
-    bool is_looping = out->loop_offset != 0xFFFF;
-
-    if (out->trigger) {
-        out->trigger = 0;
-        mc->sample_length = out->length;
-        mc->active = mixer_get_sample_v2(player, mixer, out->sam_ptr_offset, &mc->sample_data, &mc->sample_length);
-        mc->frac_pos = 0.0;
-    }
-
-    // Next loop, once the current one is over
-    mc->loop_length = out->length;
-    if (is_looping && mixer_get_sample_v2(player, mixer, out->sam_ptr_offset + out->loop_offset, &mc->loop_data, &mc->loop_length)) {
-        mc->loop_offset = out->loop_offset;
-    } else {
-        mc->loop_offset = 0xFFFF;
-        mc->loop_data = nullptr;
-    }
-
-    if (mc->speed <= 0.0 || (mixer->solo_channel >= 0 && ch != mixer->solo_channel))
-        mc->active = false;
-}
-// rePlayer end
-
 // mixer_sync_channels: Transfer tick engine output to mixer state
 
 static void mixer_sync_channels(PlayerState* player, MixerState* mixer) {
@@ -150,7 +118,7 @@ static void mixer_sync_channels(PlayerState* player, MixerState* mixer) {
 
         // Convert period to playback speed
         u16 period = pcd->out.period;
-        if (period > 0) {
+        if (period > 0 && mixer->output_rate > 0) {
             f64 freq = AMIGA_CLOCK / (f64)period;
             mc->speed = freq / (f64)mixer->output_rate * ((f64)HQ_MAX_PERIOD / (f64)AMIGA_MAX_PERIOD);
         } else {
@@ -160,52 +128,62 @@ static void mixer_sync_channels(PlayerState* player, MixerState* mixer) {
         // Volume: 0-64 -> 0.0-1.0
         mc->volume = (f32)pcd->out.volume / 64.0f;
 
-        // rePlayer begin
-        if (player->v2) {
-            mixer_sync_channel_v2(player, mixer, ch);
-            continue;
-        }
-        // rePlayer end
-
         // Resolve sample pointer and handle trigger/loop offset
-        // Mirrors the Amiga DMA output code (asm:4067-4097):
+        // Mirrors Amiga DMA output (asm:4067-4097) plus PT2 loop-length reload:
         // - Triggered channels: DMA writes ac_ptr, ac_len, starts new sample
-        // - Non-triggered looping: DMA writes ac_ptr only (length unchanged)
+        // - Non-triggered looping: DMA stages pending ac_ptr and loop_length for next wrap
         // - Non-triggered one-shot: DMA unchanged (keep playing current buffer)
         if (pcd->out.trigger) {
-            // Triggered: write both pointer and length (asm:4079-4082)
-            mc->sample_length = pcd->out.length;
+            u32 len = pcd->out.length;
             u32 off = pcd->out.sam_ptr_offset;
-            if (off + mc->sample_length <= mixer->sample_buffer_size) {
-                mc->sample_data = player->sample_buffer_ptr + off;
-            } else {
-                mc->sample_data = player->sample_buffer_ptr;
-            }
-            mc->loop_offset = pcd->out.loop_offset;
-            mc->frac_pos = 0.0;
-            mc->active = true;
             pcd->out.trigger = 0;
+            if (len > 1 && off <= mixer->sample_buffer_size && len <= mixer->sample_buffer_size - off) {
+                mc->sample_length = len;
+                mc->sample_data = player->sample_buffer_ptr + off;
+                mc->loop_offset = pcd->out.loop_offset;
+                mc->frac_pos = 0.0;
+                mc->active = true;
+            } else {
+                mc->sample_length = 0;
+                mc->sample_data = player->sample_buffer_ptr;
+                mc->loop_data = nullptr;
+                mc->loop_length = 0;
+                mc->loop_offset = 0xFFFF;
+                mc->frac_pos = 0.0;
+                mc->active = false;
+            }
 
-            // Post-trigger loop setup (asm:4136-4156): after the one-shot buffer
-            // finishes, Amiga DMA reloads from sam_ptr+loop_offset. Pre-compute
-            // the loop pointer so the render loop can switch to it on first wrap.
+            // Post-trigger loop setup: after the initial buffer finishes,
+            // Amiga DMA reloads from sam_ptr+loop_offset with loop_length.
             mc->loop_data = nullptr;
-            if (pcd->out.loop_offset != 0xFFFF) {
-                u32 loop_off = pcd->out.sam_ptr_offset + pcd->out.loop_offset;
-                if (loop_off + mc->sample_length <= mixer->sample_buffer_size) {
+            mc->loop_length = mc->sample_length;
+            if (mc->active && pcd->out.loop_offset != 0xFFFF) {
+                u32 loop_off = off + pcd->out.loop_offset;
+                if (loop_off >= off && loop_off <= mixer->sample_buffer_size &&
+                    mc->sample_length <= mixer->sample_buffer_size - loop_off) {
                     mc->loop_data = player->sample_buffer_ptr + loop_off;
                 }
             }
         } else if (pcd->out.loop_offset != 0xFFFF) {
-            // Non-triggered looping: set pending loop pointer (asm:4086-4091)
-            // Amiga DMA finishes current buffer then reloads from new ac_ptr on wrap.
+            // Non-triggered looping: set pending loop pointer and length.
+            // Amiga DMA finishes current buffer then reloads on wrap.
+            u32 new_len = pcd->out.length;
             u32 off = pcd->out.sam_ptr_offset + pcd->out.loop_offset;
-            if (off + mc->sample_length <= mixer->sample_buffer_size) {
+            if (new_len > 1 && off >= pcd->out.sam_ptr_offset && off <= mixer->sample_buffer_size &&
+                new_len <= mixer->sample_buffer_size - off) {
                 mc->loop_data = player->sample_buffer_ptr + off;
+                mc->loop_length = new_len;
+                mc->loop_offset = pcd->out.loop_offset;
+            } else {
+                mc->loop_data = nullptr;
+                mc->loop_offset = 0xFFFF;
             }
-            mc->loop_offset = pcd->out.loop_offset;
+        } else {
+            // Non-triggered one-shot or canceled loop: keep current sample_data/length
+            // playing to completion (asm:4088-4089), and clear any staged loop reload.
+            mc->loop_data = nullptr;
+            mc->loop_offset = 0xFFFF;
         }
-        // Non-triggered one-shot: keep current sample_data/length unchanged (asm:4088-4089)
 
         if (mc->sample_length <= 1 || mc->speed <= 0.0) {
             mc->active = false;
@@ -246,7 +224,11 @@ int pretracker_mixer_render(PlayerState* player, MixerState* mixer, f32* buffer,
         // rePlayer end
         // Time to tick?
         if (mixer->samples_until_tick == 0) {
-            pretracker_player_tick(player);
+            if (player->my_song && player->my_song->is_v2) {
+                pretracker_v2_player_tick(player);
+            } else {
+                pretracker_player_tick(player);
+            }
             mixer_sync_channels(player, mixer);
             mixer->samples_until_tick = mixer->samples_per_tick;
         }
@@ -329,20 +311,19 @@ int pretracker_mixer_render(PlayerState* player, MixerState* mixer, f32* buffer,
                 // Handle looping / end (Amiga DMA reload behavior)
                 if ((u32)mc->frac_pos >= mc->sample_length) {
                     if (mc->loop_offset != 0xFFFF) {
-                        // On first wrap after trigger: switch from one-shot to loop buffer
-                        // (asm:4141-4151 post-trigger sets ac_ptr = sam_ptr + loop_offset)
+                        f64 overshoot = mc->frac_pos - (f64)mc->sample_length;
                         if (mc->loop_data) {
-                            // rePlayer begin
-                            if (player->v2) {
-                                mc->frac_pos -= (f64)mc->sample_length;
-                                mc->sample_length = mc->loop_length;
-                            }
-                            // rePlayer end
                             mc->sample_data = mc->loop_data;
+                            mc->sample_length = mc->loop_length;
                             mc->loop_data = nullptr;
                         }
-                        while ((u32)mc->frac_pos >= mc->sample_length)
-                            mc->frac_pos -= (f64)mc->sample_length;
+                        if (mc->sample_length <= 1) {
+                            mc->active = false;
+                        } else {
+                            mc->frac_pos = overshoot;
+                            while ((u32)mc->frac_pos >= mc->sample_length)
+                                mc->frac_pos -= (f64)mc->sample_length;
+                        }
                     } else {
                         mc->active = false;
                     }
@@ -400,7 +381,12 @@ int pretracker_mixer_muted(PlayerState* player, MixerState* mixer, int num_frame
     while (frames_written < num_frames) {
         // Time to tick?
         if (mixer->samples_until_tick == 0) {
-            pretracker_player_tick(player);
+            if (player->my_song && player->my_song->is_v2) {
+                pretracker_v2_player_tick(player);
+            }
+            else {
+                pretracker_player_tick(player);
+            }
             mixer_sync_channels(player, mixer);
             mixer->samples_until_tick = mixer->samples_per_tick;
         }

@@ -1,4 +1,4 @@
-// PreTracker C player — C port of the Raspberry Casket Amiga music replayer
+// PreTracker C player — supports PreTracker 1.x (v1.0–v1.5) and PreTracker 2.0 modules
 // Copyright (c) 2022 Chris 'platon42' Hodges <chrisly@platon42.de>
 // Copyright (c) 2026 Daniel Collin <daniel@collin.com>
 // SPDX-License-Identifier: MIT
@@ -10,7 +10,6 @@
 
 #define PRE_MAX_WAVES 24
 #define PRE_MAX_INSTRUMENTS 32
-#define PRE_MAX_INSTRUMENT_NAMES 64 // rePlayer: PreTracker 2
 #define PRE_NAME_MAX_LEN 24 // 23 chars + null terminator
 
 typedef struct PreSongMetadata {
@@ -22,12 +21,14 @@ typedef struct PreSongMetadata {
     uint8_t num_subsongs;
     uint8_t num_instruments;
     char wave_names[PRE_MAX_WAVES][PRE_NAME_MAX_LEN];
-    char instrument_names[PRE_MAX_INSTRUMENT_NAMES][PRE_NAME_MAX_LEN]; // rePlayer: 64 names for PreTracker 2
+    char instrument_names[PRE_MAX_INSTRUMENTS][PRE_NAME_MAX_LEN];
 } PreSongMetadata;
 
-// A single decoded track cell (unpacked from the 3-byte packed format).
+// A single decoded track cell (unpacked from the 3-byte v1 or 4-byte v2 format).
 // Tracks are single-channel sequences of rows. The position table assigns
 // a track (with optional pitch shift) to each channel at each position.
+// Note: in v2.0 cells that carry both a chromatic note and the note-off flag,
+// `note` reports the chromatic note; standalone note-off cells report 0x3D.
 typedef struct PreTrackCell {
     uint8_t note;        // 0=none, 1-60=chromatic note, 0x3D=note off
     uint8_t instrument;  // 0=none, 1-32
@@ -57,14 +58,14 @@ typedef enum {
     PRE_INTERP_SINC = 1, // Windowed sinc interpolation (cleaner for HQ buffers)
 } PreInterpMode;
 
+typedef enum {
+    PRE_WAVE_QUALITY_HIFI = 0,  // Default: retains full 16-bit PT2 node output in float without 8-bit Paula truncation
+    PRE_WAVE_QUALITY_AMIGA = 1, // Authentic 8-bit Paula quantization (matches Prt2Player.bin)
+} PreWaveQuality;
+
 // Lifecycle
 struct PreSong* pre_song_create(const uint8_t* data, uint32_t size);
 void pre_song_destroy(struct PreSong* song);
-
-// rePlayer begin
-// True when the song has been made with PreTracker 2
-bool pre_song_is_v2(const struct PreSong* song);
-// rePlayer end
 
 // Configuration (call before pre_song_start, or between restarts)
 void pre_song_set_subsong(struct PreSong* song, int subsong);
@@ -73,6 +74,7 @@ void pre_song_set_solo_channel(struct PreSong* song, int32_t channel);
 void pre_song_set_stereo_mix(struct PreSong* song, float mix);
 void pre_song_set_interp_mode(struct PreSong* song, PreInterpMode mode);
 void pre_song_set_stereo_width(struct PreSong* song, float delay_ms);
+void pre_song_set_wave_quality(struct PreSong* song, PreWaveQuality quality);
 
 // Playback
 void pre_song_start(struct PreSong* song);

@@ -21,6 +21,18 @@ static inline u32 read_be32(const u8* p) {
     return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | p[3];
 }
 
+static inline u16 read_le16(const u8* p) {
+    return (u16)((u16)p[0] | ((u16)p[1] << 8));
+}
+
+static inline i16 read_le16s(const u8* p) {
+    return (i16)read_le16(p);
+}
+
+static inline u32 read_le32(const u8* p) {
+    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
 static inline f32 pretracker_clamp_sample(f32 x) {
     if (x > 127.0f / 128.0f)
         return 127.0f / 128.0f;
@@ -37,13 +49,13 @@ static inline f32 pretracker_clamp_sample(f32 x) {
 typedef struct SongState SongState;
 typedef struct PlayerState PlayerState;
 typedef struct MixerState MixerState;
-typedef struct PreTrackerV2 PreTrackerV2; // rePlayer
 
-// Constants matching raspberry_casket.asm
+// Constants matching raspberry_casket.asm & PreTracker 2.0
 #define MAX_VOLUME 64
 #define MAX_SPEED 0x2F
 #define MAX_WAVES 24
 #define MAX_INSTRUMENTS 32
+#define MAX_INSTRUMENTS_V2 64
 #define MAX_TRACK_DELAY 32
 #define NOTE_OFF_PITCH 0x3D
 #define NOTES_IN_OCTAVE 12
@@ -51,6 +63,16 @@ typedef struct PreTrackerV2 PreTrackerV2; // rePlayer
 #define AMIGA_CLOCK 3546895.0
 #define SINC_TAPS 8
 #define SINC_PHASES 128
+
+// PreTracker 2.0 constants
+#define PT2_VERSION 0x20
+#define PT2_WAVE_STRUCT_SIZE 0x412 // 1042 bytes per wave in .prt v2.0
+#define PT2_INST_HEADER_SIZE 20    // 20 bytes per instrument header in .prt v2.0
+#define PT2_MAX_NODES 17           // 16 synth nodes + 1 Out node
+#define PT2_NODE_SIZE 40           // 40 bytes per node in .prt v2.0
+#define PT2_EXTRA_OCTAVES 2        // 2 extra octaves (1x + 0.5x + 0.25x = 1.75x)
+#define PT2_SW_DELAY_SLOTS 32
+#define PT2_SW_DELAY_FRAMES 128
 
 extern const u16 s_log12_table[NOTES_IN_OCTAVE];
 extern const u8 s_vib_speed_table[16];
@@ -70,8 +92,11 @@ extern const f32 s_sinc_table[SINC_PHASES][SINC_TAPS];
 // Sample generation period: AMIGA_MAX_PERIOD = native resolution, 222 = HQ resolution
 #define HQ_MAX_PERIOD AMIGA_MAX_PERIOD
 
+// ============================================================================
+// PreTracker 1.x structures
+// ============================================================================
+
 // WaveInfo (42 bytes, matches wi_* at raspberry_casket.asm:364-402)
-// Packed to match assembly layout exactly.
 typedef struct {
     u16 loop_start;       // $00 wi_loop_start_w
     u16 loop_end;         // $02 wi_loop_end_w
@@ -111,28 +136,109 @@ typedef struct {
     u8 mod_density;       // $29 wi_mod_density_b (bits 0-2: density, bits 3-4: unisono, bit 5: post)
 } WaveInfo;                // $2A = 42 bytes
 
-// WaveInfo flag bits
+// WaveInfo flag bits (v1.x)
 #define WI_FLAG_OSC_TYPE_MASK 0x03  // bits 0-1: 00=saw, 01=tri, 10=sqr, 11=noise
 #define WI_FLAG_EXTRA_OCTAVES 0x04  // bit 2: needs extra octaves
 #define WI_FLAG_BOOST         0x08  // bit 3: volume boost
 #define WI_FLAG_PITCH_LINEAR  0x10  // bit 4: linear pitch ramp
 #define WI_FLAG_VOL_FAST      0x20  // bit 5: fast volume envelope
 
-// Pattern commands (used in process_pattern_effects switch)
+// ============================================================================
+// PreTracker 2.0 structures
+// ============================================================================
+
 typedef enum {
-    PAT_CMD_PLAY_2ND_INST   = 0x00, // 0xx: Play 2nd instrument
-    PAT_CMD_SLIDE_UP        = 0x01, // 1xx: Slide up
-    PAT_CMD_SLIDE_DOWN      = 0x02, // 2xx: Slide down
-    PAT_CMD_TONE_PORTAMENTO = 0x03, // 3xx: Tone portamento
-    PAT_CMD_SET_VIBRATO     = 0x04, // 4xx: Set vibrato
-    PAT_CMD_TRACK_DELAY     = 0x05, // 5xy: Track delay
-    PAT_CMD_SET_WAVE_OFFSET = 0x09, // 9xx: Set wave offset
-    PAT_CMD_VOLUME_RAMP     = 0x0A, // Axy: Volume ramp
-    PAT_CMD_POSITION_JUMP   = 0x0B, // Bxx: Position jump
-    PAT_CMD_SET_VOLUME      = 0x0C, // Cxx: Set volume
-    PAT_CMD_PATTERN_BREAK   = 0x0D, // Dxx: Pattern break
-    PAT_CMD_EXTENDED        = 0x0E, // Exy: Extended commands
-    PAT_CMD_SET_SPEED       = 0x0F, // Fxx: Set speed
+    PT2_LOOP_ONESHOT = 0,
+    PT2_LOOP_LOOP    = 1,
+    PT2_LOOP_SUBLOOP = 2,
+} Pt2LoopMode;
+
+typedef enum {
+    PT2_NODE_NONE       = 0x00,
+    PT2_NODE_OSC_SAW    = 0x01,
+    PT2_NODE_OSC_TRI    = 0x02,
+    PT2_NODE_OSC_PULSE  = 0x03,
+    PT2_NODE_OSC_SINE   = 0x04,
+    PT2_NODE_OSC_NOISE  = 0x05,
+    PT2_NODE_MULTIPLY   = 0x06,
+    PT2_NODE_ADD        = 0x07,
+    PT2_NODE_ADD2       = 0x08,
+    PT2_NODE_DISTORTION = 0x09,
+    PT2_NODE_FILTER     = 0x0A,
+    PT2_NODE_CHORD      = 0x0B,
+    PT2_NODE_LOOP       = 0x0C,
+    PT2_NODE_GET_WAVE   = 0x0D,
+    PT2_NODE_ADSR       = 0x0E,
+    PT2_NODE_DELAY      = 0x12,
+    PT2_NODE_REVERB     = 0x13,
+    PT2_NODE_MIX        = 0x14,
+    PT2_NODE_XOR        = 0x15,
+    PT2_NODE_BOOST      = 0x16,
+    PT2_NODE_OUT        = 0xFF,
+} Pt2NodeType;
+
+typedef struct {
+    i32 type;
+    i8 inputs[3];   // -1 = literal param, 0..16 = source node index
+    i16 params[8];  // literal parameters (up to 7 used by Chord)
+    u8 flags;       // bit 0: muted/bypassed
+} Pt2WaveNode;
+
+typedef struct {
+    u16 loop_start;
+    u16 loop_end;
+    u16 subloop_len;
+    u8 allow_9xx;
+    u8 subloop_wait;
+    u16 subloop_step;
+    u16 chipram;      // (sam_len + 1) * 128
+    u16 loop_offset;  // play start offset
+    u8 loop_mode;     // Pt2LoopMode: 0=oneshot, 1=loop, 2=subloop
+    u8 flags;
+    u8 sam_len;       // (sam_len + 1) * 128 bytes
+    Pt2WaveNode nodes[PT2_MAX_NODES];
+} WaveInfoV2;
+
+typedef struct {
+    u8 vibrato_delay;  // +0 (0..15)
+    u8 vibrato_depth;  // +1 (0..15)
+    u8 vibrato_speed;  // +2 (0..15)
+    u8 adsr_attack;    // +3 (0..255)
+    u8 adsr_decay;     // +4 (0..255)
+    u8 adsr_sustain;   // +5 (0..64)
+    u8 adsr_release;   // +6 (0..255)
+    u8 pattern_steps;  // +7 (usually 32)
+    u8 delay_steps;    // +8 (0..63)
+    u8 delay_feedback; // +9 (0..15)
+    u8 volume;         // +10 (0..64)
+    u8 wave;           // +11 (0=none, 1..24)
+    u8 arp_speed;      // +12 (0..15)
+    u8 delay_volume;   // +13 (0..63)
+    u8 delay_flags;    // +14 (bit 0: 0=step-synced, 1=tick-synced)
+    bool has_manual_arp; // cached at parse time: true if instrument pattern uses E0x/E1x
+} InstrumentInfoV2;
+
+// ============================================================================
+// Pattern & Instrument Commands
+// ============================================================================
+
+typedef enum {
+    PAT_CMD_PLAY_2ND_INST     = 0x00, // 0xx: Play 2nd instrument
+    PAT_CMD_SLIDE_UP          = 0x01, // 1xx: Slide up
+    PAT_CMD_SLIDE_DOWN        = 0x02, // 2xx: Slide down
+    PAT_CMD_TONE_PORTAMENTO   = 0x03, // 3xx: Tone portamento
+    PAT_CMD_SET_VIBRATO       = 0x04, // 4xx: Set vibrato
+    PAT_CMD_TRACK_DELAY       = 0x05, // 5xy: Track delay
+    PAT_CMD_ADD_WAVE          = 0x06, // 6xx: Add wave (PT2)
+    PAT_CMD_ADD_WAVE_OVERRIDE = 0x07, // 7xx: Add wave override (PT2)
+    PAT_CMD_VOL_SLIDE_REPEAT  = 0x08, // 8xy: Volume slide + slide repeat (PT2)
+    PAT_CMD_SET_WAVE_OFFSET   = 0x09, // 9xx: Set wave offset
+    PAT_CMD_VOLUME_RAMP       = 0x0A, // Axy: Volume ramp
+    PAT_CMD_POSITION_JUMP     = 0x0B, // Bxx: Position jump
+    PAT_CMD_SET_VOLUME        = 0x0C, // Cxx: Set volume
+    PAT_CMD_PATTERN_BREAK     = 0x0D, // Dxx: Pattern break
+    PAT_CMD_EXTENDED          = 0x0E, // Exy: Extended commands
+    PAT_CMD_SET_SPEED         = 0x0F, // Fxx: Set speed
 } PatternCmd;
 
 // Pattern extended sub-commands (Exy)
@@ -143,18 +249,19 @@ typedef enum {
     PAT_EXT_NOTE_DELAY      = 0x0D, // EDx: Note delay in x sub steps
 } PatternExtCmd;
 
-// Instrument commands (used in process_instrument_steps switch)
+// Instrument commands
 typedef enum {
-    INST_CMD_SELECT_WAVE        = 0x00, // 0xx: Select wave (with sync)
-    INST_CMD_SLIDE_UP           = 0x01, // 1xx: Slide up
-    INST_CMD_SLIDE_DOWN         = 0x02, // 2xx: Slide down
-    INST_CMD_ADSR               = 0x03, // 30x: ADSR control
-    INST_CMD_SELECT_WAVE_NOSYNC = 0x04, // 4xx: Select wave (no sync)
-    INST_CMD_VOLUME_SLIDE       = 0x0A, // Axy: Volume slide
-    INST_CMD_JUMP_TO_STEP       = 0x0B, // Bxx: Jump to step
-    INST_CMD_SET_VOLUME         = 0x0C, // Cxx: Set volume
-    INST_CMD_USE_PAT_ARP        = 0x0E, // E0x/E1x: Use pattern arpeggio
-    INST_CMD_SET_SPEED          = 0x0F, // Fxx: Set speed
+    INST_CMD_SELECT_WAVE         = 0x00, // 0xx: Select wave (with sync)
+    INST_CMD_SLIDE_UP            = 0x01, // 1xx: Slide up
+    INST_CMD_SLIDE_DOWN          = 0x02, // 2xx: Slide down
+    INST_CMD_ADSR                = 0x03, // 30x: ADSR control
+    INST_CMD_SELECT_WAVE_NOSYNC  = 0x04, // 4xx: Select wave (no sync)
+    INST_CMD_SELECT_WAVE_RESTART = 0x05, // 5xx: Select wave & restart (PT2)
+    INST_CMD_VOLUME_SLIDE        = 0x0A, // Axy: Volume slide
+    INST_CMD_JUMP_TO_STEP        = 0x0B, // Bxx: Jump to step
+    INST_CMD_SET_VOLUME          = 0x0C, // Cxx: Set volume
+    INST_CMD_USE_PAT_ARP         = 0x0E, // E0x/E1x: Use pattern arpeggio
+    INST_CMD_SET_SPEED           = 0x0F, // Fxx: Set speed
 } InstrumentCmd;
 
 // ADSR sub-command values (cmd_data for INST_CMD_ADSR)
@@ -171,7 +278,7 @@ typedef enum {
     ADSR_PHASE_RELEASE = 3,
 } AdsrPhase;
 
-// Oscillator types (bits 0-1 of wi_flags_b)
+// Oscillator types (v1.x, bits 0-1 of wi_flags_b)
 typedef enum {
     OSC_TYPE_SAWTOOTH = 0,
     OSC_TYPE_TRIANGLE = 1,
@@ -179,7 +286,7 @@ typedef enum {
     OSC_TYPE_NOISE    = 3,
 } OscType;
 
-// Filter types (wi_flt_type_b)
+// Filter types (v1.x)
 typedef enum {
     FILTER_NONE     = 0,
     FILTER_LOWPASS  = 1,
@@ -188,85 +295,154 @@ typedef enum {
     FILTER_NOTCH    = 4,
 } FilterType;
 
-// Mod density bit field layout (wi_mod_density_b)
-#define MOD_DENSITY_MASK   0x07  // bits 0-2: density count
-#define MOD_UNISONO_SHIFT  3     // bits 3-4: unisono detune
-#define MOD_UNISONO_MASK   0x03  // mask after shift
-#define MOD_POST_FLAG      0x20  // bit 5: post-modulator
+// Mod density bit field layout (v1.x)
+#define MOD_DENSITY_MASK   0x07
+#define MOD_UNISONO_SHIFT  3
+#define MOD_UNISONO_MASK   0x03
+#define MOD_POST_FLAG      0x20
 
-// Pitch control byte bits (pdb_pitch_ctrl)
+// Pitch control byte bits
 #define PITCH_CTRL_INST_HI   0x80 // bit 7: high bit of instrument number
 #define PITCH_CTRL_HAS_ARP   0x40 // bit 6: has arpeggio notes
 #define PITCH_CTRL_NOTE_MASK 0x3F // bits 0-5: note value
 
-// InstrumentInfo (8 bytes raw from PRT file, matches ii_* at raspberry_casket.asm:354-362)
+// InstrumentInfo (v1.x, 8 bytes raw from PRT file)
 typedef struct {
-    u8 vibrato_delay;   // $00 ii_vibrato_delay
-    u8 vibrato_depth;   // $01 ii_vibrato_depth
-    u8 vibrato_speed;   // $02 ii_vibrato_speed
-    u8 adsr_attack;     // $03 ii_adsr_attack
-    u8 adsr_decay;      // $04 ii_adsr_decay
-    u8 adsr_sustain;    // $05 ii_adsr_sustain
-    u8 adsr_release;    // $06 ii_adsr_release
-    u8 pattern_steps;   // $07 ii_pattern_steps
-} InstrumentInfo;       // 8 bytes
+    u8 vibrato_delay;
+    u8 vibrato_depth;
+    u8 vibrato_speed;
+    u8 adsr_attack;
+    u8 adsr_decay;
+    u8 adsr_sustain;
+    u8 adsr_release;
+    u8 pattern_steps;
+} InstrumentInfo;
 
-// UnpackedInstrumentInfo (matches uii_* at raspberry_casket.asm:406-417)
-// Pre-processed values with lookup tables applied.
+// UnpackedInstrumentInfo (v1.x)
 typedef struct {
-    i16 vibrato_delay;   // $00 uii_vibrato_delay (word)
-    i16 vibrato_depth;   // $02 uii_vibrato_depth (word)
-    i16 vibrato_speed;   // $04 uii_vibrato_speed (word)
-    u8 adsr_release;     // $06 uii_adsr_release (byte)
-    u8 _pad0;            // $07 padding
-    i16 adsr_attack;     // $08 uii_adsr_attack (word)
-    i16 adsr_decay;      // $0A uii_adsr_decay (word)
-    i16 adsr_sustain;    // $0C uii_adsr_sustain (word)
-    u8 pattern_steps;    // $0E uii_pattern_steps (byte)
-    u8 _pad1;            // $0F padding
-} UnpackedInstrumentInfo; // $10 = 16 bytes
+    i16 vibrato_delay;
+    i16 vibrato_depth;
+    i16 vibrato_speed;
+    u8 adsr_release;
+    u8 _pad0;
+    i16 adsr_attack;
+    i16 adsr_decay;
+    i16 adsr_sustain;
+    u8 pattern_steps;
+    u8 _pad1;
+} UnpackedInstrumentInfo;
 
-// Oscillator buffers per note (matches owb_* at raspberry_casket.asm:540-545)
+// Oscillator buffers per note (v1.x)
 typedef struct {
-    f32 saw_waves[HQ_MAX_PERIOD];   // $00 owb_saw_waves
-    f32 sqr_waves[HQ_MAX_PERIOD];   // $80 owb_sqr_waves
-    f32 tri_waves[HQ_MAX_PERIOD];   // $100 owb_tri_waves
-    u16 wave_length;                // $180 owb_wave_length (period for this note)
+    f32 saw_waves[HQ_MAX_PERIOD];
+    f32 sqr_waves[HQ_MAX_PERIOD];
+    f32 tri_waves[HQ_MAX_PERIOD];
+    u16 wave_length;
 } OscNoteBuffers;
 
-// SongState (matches sv_* at raspberry_casket.asm:421-438)
+// SongState (shared between v1.x and v2.0)
 struct SongState {
-    WaveInfo* waveinfo_table[MAX_WAVES];                // sv_waveinfo_table
-    u8* inst_patterns_table[MAX_INSTRUMENTS];            // sv_inst_patterns_table
-    u32 wavelength_table[MAX_WAVES];                     // sv_wavelength_table
-    u32 wavetotal_table[MAX_WAVES];                      // sv_wavetotal_table
-    u8 wavegen_order_table[MAX_WAVES];                   // sv_wavegen_order_table
-    u8 num_waves;                                        // sv_num_waves_b
-    u8 num_steps;                                        // sv_num_steps_b
-    u8 num_patterns;                                     // valid entries in sv_pattern_table
-    u8 num_subsongs;                                     // V1.5: subsong count from offset 0x5A
-    u8* patterns_ptr;                                    // sv_patterns_ptr
-    u16 curr_pat_pos;                                    // sv_curr_pat_pos_w
-    u16 pat_pos_len;                                     // sv_pat_pos_len_w
-    u16 pat_restart_pos;                                 // sv_pat_restart_pos_w
-    u8* pos_data_adr;                                    // sv_pos_data_adr
-    WaveInfo* waveinfo_ptr;                              // sv_waveinfo_ptr
-    u8* pattern_table[256];                              // sv_pattern_table
-    UnpackedInstrumentInfo inst_infos[MAX_INSTRUMENTS];  // sv_inst_infos_table
+    bool is_v2;                                          // true for PreTracker 2.0 (version 0x20)
+    WaveInfo* waveinfo_table[MAX_WAVES];                 // v1.x wave info pointers
+    WaveInfoV2 waveinfo_v2[MAX_WAVES];                   // v2.0 unpacked wave info structs
+    u8* inst_patterns_table[MAX_INSTRUMENTS_V2];         // instrument pattern pointers (v1: 32, v2: 64)
+    u32 wavelength_table[MAX_WAVES];                     // base sample length in frames
+    u32 wavetotal_table[MAX_WAVES];                      // total sample length including extra octaves
+    u8 wavegen_order_table[MAX_WAVES];                   // v1.x wave generation order
+    u8 num_waves;
+    u8 num_steps;
+    u8 num_patterns;
+    u8 num_subsongs;
+    u8 num_instruments;
+    u8* patterns_ptr;
+    u16 curr_pat_pos;
+    u16 pat_pos_len;
+    u16 pat_restart_pos;
+    u8* pos_data_adr;
+    WaveInfo* waveinfo_ptr;                              // v1.x raw waveinfo base
+    u8* pattern_table[256];
+    UnpackedInstrumentInfo inst_infos[MAX_INSTRUMENTS];  // v1.x instrument infos
+    InstrumentInfoV2 inst_infos_v2[MAX_INSTRUMENTS_V2];  // v2.0 instrument infos
 };
 
-// Output channel data (matches ocd_* at raspberry_casket.asm:443-450)
+// Output channel data (shared between v1.x, v2.0, and mixer)
 typedef struct {
-    u32 sam_ptr_offset;   // ocd_sam_ptr (sample pointer offset)
-    u16 length;           // ocd_length
-    u16 loop_offset;      // ocd_loop_offset
-    u16 period;           // ocd_period
-    u8 volume;            // ocd_volume
-    u8 trigger;           // ocd_trigger
-    u32 unused;           // ocd_unused (padding to 16 bytes)
+    u32 sam_ptr_offset;   // sample pointer offset into sample_buffer_ptr
+    u16 length;           // playback length in samples
+    u16 loop_offset;      // loop start offset (0xFFFF = no loop)
+    u16 period;           // Amiga Paula period
+    u8 volume;            // 0-64
+    u8 trigger;           // non-zero on sample retrigger
+    u32 unused;
 } OutputChannelData;
 
-// Per-channel data (matches pcd_* at raspberry_casket.asm:453-538)
+// PreTracker 2.0 software delay recorded frame
+typedef struct {
+    u16 period;
+    u16 length;
+    u16 loop_offset;
+    u32 sam_ptr_offset;
+    u8 volume;
+} Pt2DelayFrame;
+
+// PreTracker 2.0 software delay slot (32 slots per channel)
+typedef struct {
+    u8 delay_total;     // +0x00: delay steps/ticks
+    u8 delay_countdown; // +0x01: countdown until playback
+    f32 vol_scale;      // +0x04: current volume scale (starts at delay_volume / 63.0f)
+    f32 feedback;       // +0x08: decay multiplier per repeat (delay_feedback / 15.0f)
+    u8 active;          // +0x0C: slot in use
+    u8 recording;       // +0x0D: currently recording output frames
+    u8 zero_vol_count;  // +0x0E: consecutive zero-volume frames (stops recording at 2)
+    u8 tick_mode;       // +0x0F: 0=step-synced, 1=tick-synced
+    u16 rec_len;        // +0x10: recorded frame count
+    u16 rec_pos;        // +0x12: recording write cursor
+    u16 play_pos;       // +0x14: playback read cursor
+    Pt2DelayFrame frames[PT2_SW_DELAY_FRAMES];
+} Pt2SwDelaySlot;
+
+// PreTracker 2.0 per-channel extra state
+typedef struct {
+    u16 add_wave_once;         // 6xx (reset after wave select)
+    u16 add_wave_override;     // 7xx (persists until 700 or new instrument)
+    u16 add_wave_override_cnt; // tracks whether 7xx was used by current inst
+    i16 last_pitch_slide;      // remembered 1xx/2xx for 8xy
+    i16 pat_vol_slide;         // 16-bit signed pattern volume slide (Axy / 8xy)
+    i16 inst_vol_slide;        // 16-bit signed instrument volume slide (Axy)
+    u16 inst_vol_default;      // inst->volume (0..64)
+    u16 arp_speed;             // inst->arp_speed (0..15)
+    u16 arp_countdown;         // frames until next auto-arp note
+    u8 arp_cursor;             // auto-arp index 0..3
+    u8 vib_override;           // set by 4xx so new_inst doesn't reset vibrato
+    i32 subloop_pos;           // 32-bit subloop byte offset
+    i16 subloop_dir;           // +1 forward, -1 backward
+    u16 subloop_wait;          // subloop countdown (also 2-tick loop transition wait)
+    u16 last_trigger_len;      // 0xFFFF = don't retrigger on length change
+    // Floating-point ADSR state (PT2)
+    i32 adsr_phase;            // 0=attack, 1=decay, 2=sustain, 3=release
+    u8 adsr_attack;
+    u8 adsr_decay;
+    u8 adsr_sustain;
+    u8 adsr_release;
+    f32 adsr_level;            // 0.0f..1.0f
+    // Vibrato state (PT2)
+    i16 vib_pos;
+    i16 vib_depth;
+    i16 vib_speed;
+    u16 vib_delay;
+    // Software delay state (PT2)
+    u8 sw_delay_count;
+    i8 sw_delay_playing;       // -1 = none, 0..31 = playing slot index
+    u8 sw_delay_step_timer;    // countdown for step-synced delay after F00 stop
+    // Current wave / instrument pointers
+    const WaveInfoV2* wave_v2;
+    const InstrumentInfoV2* inst_v2;
+    // Note off countdown (set by cell[3] & 1)
+    i8 note_off_countdown;
+    Pt2SwDelaySlot* sw_delay_slots; // heap-allocated array of PT2_SW_DELAY_SLOTS (only for v2)
+} Pt2ChannelState;
+
+// Per-channel data (matches pcd_* for v1.x, plus embedded Pt2ChannelState for v2.0)
 typedef struct {
     i16 pat_portamento_dest;
     i16 pat_pitch_slide;
@@ -322,36 +498,37 @@ typedef struct {
     u8 _pad1;
     OutputChannelData out;
     OutputChannelData track_delay_buffer[MAX_TRACK_DELAY];
+    Pt2ChannelState v2;
 } PerChannelData;
 
-// Per-channel mixer state (PC-specific, not in assembly)
+// Per-channel mixer state
 typedef struct {
     f64 frac_pos;       // fractional sample position for resampling
     f64 speed;          // advance per output sample = freq / output_rate
     f32* sample_data;   // resolved pointer to sample data
-    f32* loop_data;     // loop buffer (set on trigger, used on first DMA reload)
-    u32 sample_length;  // playback length in bytes
-    u32 loop_length;    // length to use with loop_data // rePlayer
+    f32* loop_data;     // loop buffer (set on trigger or non-trigger update, used on wrap)
+    u32 sample_length;  // playback length in samples
+    u32 loop_length;    // length to use when switching to loop_data on wrap
     u32 loop_offset;    // loop start offset (0xFFFF = no loop)
     bool active;        // channel producing sound
     f32 volume;         // final volume as float 0..1
     f32 pan_left;       // stereo pan gain
     f32 pan_right;      // stereo pan gain
     // BLEP anti-aliasing state
-    f32 prev_sample;        // previous sample value (for discontinuity detection)
-    f32 prev_volume;        // previous volume value (for volume BLEP)
-    f32 blep_buf[8];        // sample-change BLEP circular buffer
-    f32 vol_blep_buf[8];    // volume-change BLEP circular buffer
-    i32 blep_read_idx;      // read/drain index for sample BLEP
-    i32 blep_count;         // pending taps in sample BLEP
-    i32 vol_blep_read_idx;  // read/drain index for volume BLEP
-    i32 vol_blep_count;     // pending taps in volume BLEP
-    f32 sub_accum;          // sub-sample accumulator (0..1)
-    f32 blep_step;          // step rate when last transition occurred
-    f32 blep_wrap;          // accumulator value when last transition occurred
+    f32 prev_sample;
+    f32 prev_volume;
+    f32 blep_buf[8];
+    f32 vol_blep_buf[8];
+    i32 blep_read_idx;
+    i32 blep_count;
+    i32 vol_blep_read_idx;
+    i32 vol_blep_count;
+    f32 sub_accum;
+    f32 blep_step;
+    f32 blep_wrap;
 } MixerChannel;
 
-// PlayerState (matches pv_* at raspberry_casket.asm:549-598)
+// PlayerState
 struct PlayerState {
     u8 pat_curr_row;
     u8 next_pat_row;
@@ -362,7 +539,7 @@ struct PlayerState {
     u8 pat_stopped;
     u8 songend_detected;
     u8 loop_pattern;
-    u8 _pad0;
+    u8 raw_speed_v2;     // PT2 raw speed byte (for shuffle/funk speed)
     u16 trigger_mask;
     SongState* my_song;
     f32* sample_buffer_ptr;
@@ -383,48 +560,50 @@ struct PlayerState {
     u8 wg_chord_pitches[4];
     i32 wg_osc_speed;
     f32 wg_flt_taps[4];
-    PreTrackerV2* v2; // rePlayer: not null when the song is a PreTracker 2 one
 };
 
 // Top-level mixer state
 struct MixerState {
     MixerChannel channels[NUM_CHANNELS];
-    u32 output_rate;        // 44100 or 48000
-    u32 samples_per_tick;   // output_rate / 50
-    u32 samples_until_tick; // countdown
-    i32 solo_channel;       // -1 = all channels, 0-3 = solo that channel
-    f32 stereo_mix;         // 0.0 = full stereo (Amiga hard-pan), 1.0 = mono
-    u8 interp_mode;         // PreInterpMode: 0=BLEP, 1=sinc
-    u32 haas_delay_samples; // Haas cross-feed delay in samples (0 = disabled)
-    f32 haas_blend;         // cross-feed level (0.3)
-    f32 haas_buf_l[64];     // delay ring buffer for left channel
-    f32 haas_buf_r[64];     // delay ring buffer for right channel
-    u32 haas_write_idx;     // ring buffer write position
-    f32* sample_buffer_ptr; // base of sample buffer (for bounds checking)
-    u32 sample_buffer_size; // total size of sample buffer
+    u32 output_rate;
+    u32 samples_per_tick;
+    u32 samples_until_tick;
+    i32 solo_channel;
+    f32 stereo_mix;
+    u8 interp_mode;
+    u32 haas_delay_samples;
+    f32 haas_blend;
+    f32 haas_buf_l[64];
+    f32 haas_buf_r[64];
+    u32 haas_write_idx;
+    f32* sample_buffer_ptr;
+    u32 sample_buffer_size;
 };
 
-// Internal subsystem interfaces (not part of the public API)
+// Internal subsystem interfaces
 bool pretracker_read_name_record(const u8** cursor, const u8* end, char* output, size_t output_size);
 u32  pretracker_parse_song(SongState* song, u8* prt_data, u32 prt_size, int subsong);
 bool pretracker_apply_subsong(SongState* song, u8* prt_data, u32 prt_size, int subsong);
 void pretracker_rebuild_pattern_table(SongState* song);
+
+// v1.x engine
 void pretracker_player_init(PlayerState* player, f32* sample_buffer, SongState* song);
 void pretracker_wavegen_generate(PlayerState* player);
 void pretracker_player_tick(PlayerState* player);
 void pretracker_init_channel(PerChannelData* channel, const SongState* song, u8 channel_num);
 void pretracker_player_start(PlayerState* player, SongState* song);
-void pretracker_mixer_init(MixerState* mixer, u32 output_rate);
-void pretracker_mixer_start(MixerState* mixer, const PlayerState* player, const SongState* song);
-int  pretracker_mixer_render(PlayerState* player, MixerState* mixer, f32* buffer, int num_frames, f32** scopes, int num_scopes);
-int  pretracker_mixer_muted(PlayerState* player, MixerState* mixer, int num_frames); // rePlayer
 bool pretracker_player_is_finished(const PlayerState* player);
 
-// rePlayer begin: PreTracker 2
-PreTrackerV2* pretracker_v2_create(PlayerState* player, SongState* song, const u8* data, u32 size, f32** sample_buffer);
-void pretracker_v2_destroy(PreTrackerV2* v2);
-void pretracker_v2_start(PlayerState* player, SongState* song, int subsong);
-void pretracker_v2_tick(PlayerState* player);
-bool pretracker_v2_get_cell(const PreTrackerV2* v2, u8 track, u8 row, PreTrackCell* cell);
-void pretracker_v2_get_playback_state(const PreTrackerV2* v2, PrePlaybackState* state);
-// rePlayer end
+// v2.0 engine
+void pretracker_v2_player_init(PlayerState* player, f32* sample_buffer, SongState* song);
+void pretracker_v2_player_free(PlayerState* player);
+void pretracker_v2_wavegen_generate(PlayerState* player, PreWaveQuality quality);
+void pretracker_v2_player_start(PlayerState* player, SongState* song);
+void pretracker_v2_player_tick(PlayerState* player);
+
+// Mixer (shared by v1.x and v2.0)
+void pretracker_mixer_init(MixerState* mixer, u32 output_rate);
+void pretracker_mixer_start(MixerState* mixer, const PlayerState* player, const SongState* song);
+int  pretracker_mixer_render(PlayerState* player, MixerState* mixer, f32* buffer, int num_frames,
+                             f32** scopes, int num_scopes);
+int  pretracker_mixer_muted(PlayerState* player, MixerState* mixer, int num_frames); // rePlayer

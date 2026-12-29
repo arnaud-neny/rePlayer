@@ -16,6 +16,8 @@ typedef struct PreSong {
     f32 stereo_mix;         // default 0.0 (full stereo)
     f32 stereo_width_ms;    // Haas delay in ms (0.0 = disabled)
     u8 interp_mode;         // default 0 (BLEP)
+    PreWaveQuality wave_quality;     // default PRE_WAVE_QUALITY_HIFI
+    PreWaveQuality rendered_quality; // quality currently in sample_buffer
     int subsong;            // default 0
     int last_parsed_subsong; // tracks which subsong was last parsed
 } PreSong;
@@ -33,8 +35,10 @@ static bool fill_metadata(PreSongMetadata* meta, const u8* prt_data, u32 prt_siz
     meta->num_subsongs = song->num_subsongs;
 
     u8 version = prt_data[3];
-    u8 num_inst_names = (version == 0x1E) ? 2 * PRE_MAX_INSTRUMENTS : PRE_MAX_INSTRUMENTS;
-    meta->num_instruments = prt_data[0x40];
+    u8 num_inst_names = (version == 0x1E || version == PT2_VERSION)
+                            ? (2 * PRE_MAX_INSTRUMENTS)
+                            : PRE_MAX_INSTRUMENTS;
+    meta->num_instruments = (version == PT2_VERSION) ? prt_data[0x3C] : prt_data[0x40];
     if (meta->num_instruments > PRE_MAX_INSTRUMENTS)
         meta->num_instruments = PRE_MAX_INSTRUMENTS;
 
@@ -62,36 +66,6 @@ static bool fill_metadata(PreSongMetadata* meta, const u8* prt_data, u32 prt_siz
     return true;
 }
 
-
-// rePlayer begin: PreTracker 2
-static bool create_v2(PreSong* ps) {
-    const u8* data = ps->prt_data;
-    const u32 size = ps->prt_data_size;
-    if (!pretracker_v2_create(&ps->player, &ps->song, data, size, &ps->sample_buffer))
-        return false;
-
-    // names have already been validated by the parser
-    PreSongMetadata* meta = &ps->metadata;
-    memcpy(meta->song_name, data + 0x14, 20);
-    memcpy(meta->author, data + 0x28, 20);
-    meta->num_waves = ps->song.num_waves;
-    meta->num_steps = ps->song.num_steps;
-    meta->num_positions = ps->song.pat_pos_len;
-    meta->num_subsongs = ps->song.num_subsongs;
-    const u8* cursor = data + read_be32(data + 0x0C);
-    for (int i = 0; i < PRE_MAX_INSTRUMENT_NAMES; i++) {
-        pretracker_read_name_record(&cursor, data + size, meta->instrument_names[i], PRE_NAME_MAX_LEN);
-        if (meta->instrument_names[i][0] != '\0')
-            meta->num_instruments = (u8)(i + 1);
-    }
-    cursor = data + read_be32(data + 0x10);
-    for (int i = 0; i < PRE_MAX_WAVES; i++)
-        pretracker_read_name_record(&cursor, data + size, meta->wave_names[i], PRE_NAME_MAX_LEN);
-    return true;
-}
-// rePlayer end
-
-
 PreSong* pre_song_create(const u8* data, u32 size) {
     PreSong* ps = (PreSong*)calloc(1, sizeof(PreSong));
     if (!ps) {
@@ -111,18 +85,10 @@ PreSong* pre_song_create(const u8* data, u32 size) {
     ps->sample_rate = 48000;
     ps->solo_channel = -1;
     ps->stereo_mix = 0.0f;
+    ps->wave_quality = PRE_WAVE_QUALITY_HIFI;
+    ps->rendered_quality = PRE_WAVE_QUALITY_HIFI;
     ps->subsong = 0;
     ps->last_parsed_subsong = 0;
-
-    // rePlayer begin: PreTracker 2 starts at version 0x20
-    if (size >= 4 && memcmp(data, "PRT", 3) == 0 && data[3] >= 0x20) {
-        if (create_v2(ps))
-            return ps;
-        free(ps->prt_data);
-        free(ps);
-        return nullptr;
-    }
-    // rePlayer end
 
     // Parse PRT file
     u32 chip_size = pretracker_parse_song(&ps->song, ps->prt_data, size, 0);
@@ -146,17 +112,23 @@ PreSong* pre_song_create(const u8* data, u32 size) {
         return nullptr;
     }
 
-    pretracker_player_init(&ps->player, ps->sample_buffer, &ps->song);
-    pretracker_wavegen_generate(&ps->player);
+    if (ps->song.is_v2) {
+        pretracker_v2_player_init(&ps->player, ps->sample_buffer, &ps->song);
+        pretracker_v2_wavegen_generate(&ps->player, ps->wave_quality);
+    } else {
+        pretracker_player_init(&ps->player, ps->sample_buffer, &ps->song);
+        pretracker_wavegen_generate(&ps->player);
+    }
     return ps;
 }
-
 
 void pre_song_destroy(PreSong* song) {
     if (!song) {
         return;
     }
-    pretracker_v2_destroy(song->player.v2); // rePlayer
+    if (song->song.is_v2) {
+        pretracker_v2_player_free(&song->player);
+    }
     free(song->sample_buffer);
     free(song->prt_data);
     free(song);
@@ -168,43 +140,37 @@ void pre_song_set_subsong(PreSong* song, int subsong) {
     song->subsong = subsong;
 }
 
-
 void pre_song_set_sample_rate(PreSong* song, u32 rate) {
+    if (rate == 0) {
+        return;
+    }
     song->sample_rate = rate;
 }
-
 
 void pre_song_set_solo_channel(PreSong* song, i32 channel) {
     song->solo_channel = channel;
 }
 
-
 void pre_song_set_stereo_mix(PreSong* song, f32 mix) {
     song->stereo_mix = mix;
 }
-
 
 void pre_song_set_stereo_width(PreSong* song, f32 delay_ms) {
     song->stereo_width_ms = delay_ms;
 }
 
-
 void pre_song_set_interp_mode(PreSong* song, PreInterpMode mode) {
     song->interp_mode = (u8)mode;
-    song->mixer.interp_mode = (u8)mode; // rePlayer
+}
+
+void pre_song_set_wave_quality(PreSong* song, PreWaveQuality quality) {
+    song->wave_quality = quality;
 }
 
 static void update_playback_state(PreSong* ps) {
     PrePlaybackState* state = &ps->playback_state;
     SongState* song = &ps->song;
     PlayerState* player = &ps->player;
-
-    // rePlayer begin
-    if (player->v2) {
-        pretracker_v2_get_playback_state(player->v2, state);
-        return;
-    }
-    // rePlayer end
 
     state->position = song->curr_pat_pos;
     state->row = player->pat_curr_row;
@@ -225,23 +191,24 @@ static void update_playback_state(PreSong* ps) {
             state->channels[ch].pitch_shift = 0;
         }
 
-        state->channels[ch].instrument = (u8)(pcd->inst_num4 >> 2);
-        state->channels[ch].volume = pcd->pat_vol;
-        state->channels[ch].wave = (u8)(pcd->inst_wave_num >> 2);
-        state->channels[ch].adsr_phase = (u8)pcd->adsr_phase;
+        if (song->is_v2) {
+            state->channels[ch].instrument = (u8)pcd->inst_num4;
+            state->channels[ch].volume = pcd->pat_vol;
+            state->channels[ch].wave = (pcd->inst_wave_num < MAX_WAVES) ? (u8)pcd->inst_wave_num : 0;
+            state->channels[ch].adsr_phase = (u8)pcd->v2.adsr_phase;
+        } else {
+            state->channels[ch].instrument = (u8)(pcd->inst_num4 >> 2);
+            state->channels[ch].volume = pcd->pat_vol;
+            state->channels[ch].wave = (u8)(pcd->inst_wave_num >> 2);
+            state->channels[ch].adsr_phase = (u8)pcd->adsr_phase;
+        }
     }
 }
 
 // Public API: playback
 
 void pre_song_start(PreSong* song) {
-    // Re-apply subsong if changed (only relevant for V1.5 multi-subsong files)
-    // rePlayer begin
-    if (song->player.v2) {
-        pretracker_v2_start(&song->player, &song->song, song->subsong);
-        song->metadata.num_positions = song->song.pat_pos_len;
-        song->metadata.num_steps = song->song.num_steps;
-    } else // rePlayer end
+    // Re-apply subsong if changed (V1.5 and V2.0 multi-subsong files)
     if (song->subsong != song->last_parsed_subsong && song->song.num_subsongs > 1) {
         if (pretracker_apply_subsong(&song->song, song->prt_data, song->prt_data_size,
                                      song->subsong)) {
@@ -250,6 +217,12 @@ void pre_song_start(PreSong* song) {
             pretracker_rebuild_pattern_table(&song->song);
             song->last_parsed_subsong = song->subsong;
         }
+    }
+
+    // Re-synthesize waves if wave quality changed for a v2.0 song
+    if (song->song.is_v2 && song->wave_quality != song->rendered_quality) {
+        pretracker_v2_wavegen_generate(&song->player, song->wave_quality);
+        song->rendered_quality = song->wave_quality;
     }
 
     pretracker_mixer_init(&song->mixer, song->sample_rate);
@@ -267,19 +240,18 @@ void pre_song_start(PreSong* song) {
         song->mixer.haas_blend = 0.0f;
     }
     pretracker_mixer_start(&song->mixer, &song->player, &song->song);
-    // rePlayer begin
-    if (!song->player.v2)
+    if (song->song.is_v2) {
+        pretracker_v2_player_start(&song->player, &song->song);
+    } else {
         pretracker_player_start(&song->player, &song->song);
-    // rePlayer end
+    }
 }
-
 
 int pre_song_decode(PreSong* song, f32* buffer, int num_frames) {
     int result = pretracker_mixer_render(&song->player, &song->mixer, buffer, num_frames, nullptr, 0);
     update_playback_state(song);
     return result;
 }
-
 
 int pre_song_decode_with_scopes(PreSong* song, f32* buffer, int num_frames, f32** scopes, int num_scopes) {
     int result = pretracker_mixer_render(&song->player, &song->mixer, buffer, num_frames, scopes, num_scopes);
@@ -295,35 +267,29 @@ int pre_song_decode_muted(PreSong* song, int num_frames) {
 }
 // rePlayer end
 
-
-// rePlayer begin
-bool pre_song_is_v2(const PreSong* song) {
-    return song && song->player.v2 != nullptr;
-}
-// rePlayer end
-
-
 bool pre_song_is_finished(const PreSong* song) {
     return pretracker_player_is_finished(&song->player);
 }
-
 
 const PreSongMetadata* pre_song_get_metadata(const PreSong* ps) {
     return &ps->metadata;
 }
 
-
 // rePlayer begin
 int pre_song_get_length(struct PreSong* song) {
     int frames = 0;
     while (!pretracker_player_is_finished(&song->player)) {
-        pretracker_player_tick(&song->player);
+        if (song->player.my_song && song->player.my_song->is_v2) {
+            pretracker_v2_player_tick(&song->player);
+        }
+        else {
+            pretracker_player_tick(&song->player);
+        }
         frames += song->mixer.samples_per_tick;
     }
     return frames;
 }
 // rePlayer end
-
 
 bool pre_song_get_position_entry(const PreSong* ps, u16 position, u8 channel, u8* track_num, i8* pitch_shift) {
     const SongState* song = &ps->song;
@@ -338,22 +304,21 @@ bool pre_song_get_position_entry(const PreSong* ps, u16 position, u8 channel, u8
     return true;
 }
 
-
 bool pre_song_get_track_cell(const PreSong* ps, u8 track, u8 row, PreTrackCell* cell) {
-    // rePlayer begin
-    if (ps->player.v2)
-        return pretracker_v2_get_cell(ps->player.v2, track, row, cell);
-    // rePlayer end
     const SongState* song = &ps->song;
     if (track == 0 || track > song->num_patterns || row >= song->num_steps ||
         song->pattern_table[track - 1] == NULL) {
         return false;
     }
-    const u8* pat_data = song->pattern_table[track - 1] + (u32)row * 3;
+    u32 stride = song->is_v2 ? 4u : 3u;
+    const u8* pat_data = song->pattern_table[track - 1] + (u32)row * stride;
     u8 pitch_ctrl = pat_data[0];
     u8 inst_effect = pat_data[1];
 
     cell->note = pitch_ctrl & PITCH_CTRL_NOTE_MASK;
+    if (song->is_v2 && cell->note == 0 && (pat_data[3] & 1)) {
+        cell->note = NOTE_OFF_PITCH;
+    }
     cell->has_arpeggio = (pitch_ctrl & PITCH_CTRL_HAS_ARP) != 0;
     cell->instrument = inst_effect >> 4;
     if (pitch_ctrl & PITCH_CTRL_INST_HI) {
@@ -363,7 +328,6 @@ bool pre_song_get_track_cell(const PreSong* ps, u8 track, u8 row, PreTrackCell* 
     cell->effect_data = pat_data[2];
     return true;
 }
-
 
 const PrePlaybackState* pre_song_get_playback_state(const PreSong* ps) {
     return &ps->playback_state;
