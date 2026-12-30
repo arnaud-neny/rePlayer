@@ -1041,7 +1041,7 @@ MPT_BINARY_STRUCT(GF1Layer, 47)
 
 static double PatchFreqToNote(uint32 nFreq)
 {
-	return std::log(nFreq / 2044.0) * (12.0 * 1.44269504088896340736);  // 1.0/std::log(2.0)
+	return std::log(std::max(nFreq, uint32(1)) / 2044.0) * (12.0 * 1.44269504088896340736);  // 1.0/std::log(2.0)
 }
 
 
@@ -1460,13 +1460,13 @@ bool CSoundFile::SaveXIInstrument(INSTRUMENTINDEX nInstr, std::ostream &f) const
 		if(samples[i] <= GetNumSamples())
 		{
 			xmSample.ConvertToXM(Samples[samples[i]], GetType(), false);
+			mpt::String::WriteBuf(mpt::String::spacePadded, xmSample.name) = m_szNames[samples[i]];
 		} else
 		{
 			MemsetZero(xmSample);
+			std::fill(std::begin(xmSample.name), std::end(xmSample.name), ' ');
 		}
 		sampleFlags[i] = xmSample.GetSampleFormat();
-
-		mpt::String::WriteBuf(mpt::String::spacePadded, xmSample.name) = m_szNames[samples[i]];
 
 		mpt::IO::Write(f, xmSample);
 	}
@@ -2368,13 +2368,14 @@ bool CSoundFile::ReadITSSample(SAMPLEINDEX nSample, FileReader &file, bool rewin
 		file.ReadString<mpt::String::maybeNullTerminated>(filenameU8, strLen);
 		mpt::PathString filename = mpt::PathString::FromUTF8(filenameU8);
 
-		if(!filename.empty())
+		// rewind = true means standalone ITS file: do not allow external samples, otherwise the sample loading might recurse infinitely if the file references itself.
+		if(!filename.empty() && !rewind)
 		{
 			if(file.GetOptionalFileName())
 			{
 				filename = mpt::RelativePathToAbsolute(filename, file.GetOptionalFileName()->GetDirectoryWithDrive());
 			}
-			if(!LoadExternalSample(nSample, filename))
+			if(!LoadExternalSample(nSample, filename, false))
 			{
 				AddToLog(LogWarning, U_("Unable to load sample: ") + filename.ToUnicode());
 			}

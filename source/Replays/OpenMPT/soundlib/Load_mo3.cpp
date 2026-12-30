@@ -1794,14 +1794,14 @@ bool CSoundFile::ReadMO3(FileReader &file, ModLoadingFlags loadFlags)
 					} else
 					{
 						// No corresponding stream in data chunk. Find a free serialno.
-						std::size_t extraIndex = (it - headStreamSerials.begin()) - dataStreamSerials.size();
+						std::size_t extraIndexCount = (it - headStreamSerials.begin()) - dataStreamSerials.size() + 1;
 						for(newSerial = 1; newSerial < 0xffffffffu; ++newSerial)
 						{
-							if(!mpt::contains(dataStreamSerials, newSerial) && extraIndex != 0)
+							if(!mpt::contains(dataStreamSerials, newSerial))
 							{
-								extraIndex -= 1;
+								extraIndexCount -= 1;
 							}
-							if(extraIndex == 0)
+							if(extraIndexCount == 0)
 							{
 								break;
 							}
@@ -1880,9 +1880,13 @@ bool CSoundFile::ReadMO3(FileReader &file, ModLoadingFlags loadFlags)
 							if(ret == 0)
 							{
 								eof = true;
+							} else if(ret == OV_HOLE)
+							{
+								// stream hole, just try to continue
 							} else if(ret < 0)
 							{
-								// stream error, just try to continue
+								// stream error, do not continue to avoid invalid state in libvorbis/libvorbisfile
+								eof = true;
 							} else
 							{
 								decodedSamples = ret;
@@ -1948,6 +1952,7 @@ bool CSoundFile::ReadMO3(FileReader &file, ModLoadingFlags loadFlags)
 				// Header has been read, proceed to reading the sample data
 				sample.AllocateSample();
 				SmpLength offset = 0;
+				int no_progress_count = 0;
 				while((error == VORBIS__no_error || (error == VORBIS_need_more_data && dataLeft > 0))
 				      && offset < sample.nLength && sample.HasSampleData())
 				{
@@ -1970,6 +1975,25 @@ bool CSoundFile::ReadMO3(FileReader &file, ModLoadingFlags loadFlags)
 					}
 					offset += decodedSamples;
 					error = stb_vorbis_get_error(vorb);
+					if((error == VORBIS_need_more_data) && (consumed == 0) && (decodedSamples == 0))
+					{
+						// No further progress possible.
+						// This can happen if the last packet is incomplete or truncated, or if the last page is corrupt.
+						break;
+					}
+					if((consumed == 0) && (decodedSamples == 0))
+					{
+						no_progress_count++;
+						// There can be up to 255 empty packets in an Ogg page, which would advance neither consumed nor decodedSamples,
+						// otherwise we are dealing with a severely corrupted file.
+						if(no_progress_count > 255)
+						{
+							break;
+						}
+					} else
+					{
+						no_progress_count = 0;
+					}
 				}
 				stb_vorbis_close(vorb);
 			} else

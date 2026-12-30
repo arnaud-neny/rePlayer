@@ -673,7 +673,7 @@ bool CSoundFile::CreateInternal(FileReader file, ModLoadingFlags loadFlags)
 	if(m_nDefaultRowsPerMeasure < m_nDefaultRowsPerBeat)
 		m_nDefaultRowsPerMeasure = m_nDefaultRowsPerBeat;
 	LimitMax(m_nDefaultRowsPerBeat, MAX_ROWS_PER_BEAT);
-	LimitMax(m_nDefaultRowsPerMeasure, MAX_ROWS_PER_BEAT);
+	LimitMax(m_nDefaultRowsPerMeasure, MAX_ROWS_PER_MEASURE);
 	LimitMax(m_nDefaultGlobalVolume, MAX_GLOBAL_VOLUME);
 	LimitMax(m_nSamplePreAmp, MAX_PREAMP);
 	LimitMax(m_nVSTiVolume, MAX_PREAMP);
@@ -716,6 +716,11 @@ bool CSoundFile::CreateInternal(FileReader file, ModLoadingFlags loadFlags)
 	if(GetType() == MOD_TYPE_NONE)
 	{
 		return false;
+	}
+
+	for(PLUGINDEX plug = 0; plug < MAX_MIXPLUGINS; plug++)
+	{
+		m_MixPlugins[plug].Sanitize(plug);
 	}
 
 	m_pModSpecs = &GetModSpecifications(GetBestSaveFormat());
@@ -1891,7 +1896,7 @@ uint32 CSoundFile::GetTickDuration(PlayState &playState) const
 			{
 				bufferCount++;
 				playState.m_dBufferDiff--;
-			} else if(m_PlayState.m_dBufferDiff <= -1)
+			} else if(playState.m_dBufferDiff <= -1)
 			{
 				bufferCount--;
 				playState.m_dBufferDiff++;
@@ -1967,7 +1972,7 @@ SAMPLEINDEX CSoundFile::GetNextFreeSample(INSTRUMENTINDEX targetInstrument, SAMP
 	// in the second pass we check all samples with non-empty sample names.
 	for(int passes = 0; passes < 2; passes++)
 	{
-		for(SAMPLEINDEX i = start; i <= GetModSpecifications().samplesMax; i++)
+		for(SAMPLEINDEX i = std::max(start, SAMPLEINDEX(1)); i <= GetModSpecifications().samplesMax; i++)
 		{
 			// Early exit for FM instruments
 			if(Samples[i].uFlags[CHN_ADLIB] && (targetInstrument == INSTRUMENTINDEX_INVALID || !IsSampleReferencedByInstrument(i, targetInstrument)))
@@ -2011,7 +2016,7 @@ SAMPLEINDEX CSoundFile::GetNextFreeSample(INSTRUMENTINDEX targetInstrument, SAMP
 // INSTRUMENTINDEX_INVALID is returned if no free instrument slot could be found.
 INSTRUMENTINDEX CSoundFile::GetNextFreeInstrument(INSTRUMENTINDEX start) const
 {
-	for(INSTRUMENTINDEX i = start; i <= GetModSpecifications().instrumentsMax; i++)
+	for(INSTRUMENTINDEX i = std::max(start, INSTRUMENTINDEX(1)); i <= GetModSpecifications().instrumentsMax; i++)
 	{
 		if(Instruments[i] == nullptr)
 		{
@@ -2074,7 +2079,7 @@ void CSoundFile::PrecomputeSampleLoops(bool updateChannels)
 #ifdef MPT_EXTERNAL_SAMPLES
 // Load external waveform, but keep sample properties like frequency, panning, etc...
 // Returns true if the file could be loaded.
-bool CSoundFile::LoadExternalSample(SAMPLEINDEX smp, const mpt::PathString &filename)
+bool CSoundFile::LoadExternalSample(SAMPLEINDEX smp, const mpt::PathString &filename, bool allowInstrumentFormats)
 {
 	bool ok = false;
 	mpt::IO::InputFile f(filename, SettingCacheCompleteFileBeforeLoading());
@@ -2086,7 +2091,7 @@ bool CSoundFile::LoadExternalSample(SAMPLEINDEX smp, const mpt::PathString &file
 		origName = m_szNames[smp];
 
 		FileReader file = GetFileReader(f);
-		ok = ReadSampleFromFile(smp, file, false);
+		ok = ReadSampleFromFile(smp, file, false, allowInstrumentFormats);
 		if(ok)
 		{
 			// Copy over old attributes, but keep new sample data
@@ -2174,6 +2179,7 @@ void TempoSwing::Normalize()
 
 void TempoSwing::Serialize(std::ostream &oStrm, const TempoSwing &swing)
 {
+	static_assert(MAX_ROWS_PER_BEAT <= uint16_max);
 	mpt::IO::WriteIntLE<uint16>(oStrm, static_cast<uint16>(swing.size()));
 	for(std::size_t i = 0; i < swing.size(); i++)
 	{
@@ -2186,6 +2192,7 @@ void TempoSwing::Deserialize(std::istream &iStrm, TempoSwing &swing, const size_
 {
 	uint16 numEntries;
 	mpt::IO::ReadIntLE<uint16>(iStrm, numEntries);
+	LimitMax(numEntries, static_cast<uint16>(MAX_ROWS_PER_BEAT));
 	swing.resize(numEntries);
 	for(uint16 i = 0; i < numEntries; i++)
 	{

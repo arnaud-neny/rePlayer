@@ -323,6 +323,10 @@ void IMixPlugin::ProcessMixOps(float * MPT_RESTRICT pOutL, float * MPT_RESTRICT 
 			pOutR[i] += dryRatio * (leftPlugOutput[i] - plugInputL[i]) + wetRatio * (plugInputR[i] - rightPlugOutput[i]);
 		}
 		break;
+
+	case PluginMixMode::NumMixModes:
+		MPT_ASSERT_NOTREACHED();
+		break;
 	}
 
 	// If dry mix is ticked, we add the unprocessed buffer,
@@ -388,7 +392,7 @@ size_t IMixPlugin::GetOutputPlugList(std::vector<IMixPlugin *> &list)
 	if(!m_pMixStruct->IsOutputToMaster())
 	{
 		PLUGINDEX nOutput = m_pMixStruct->GetOutputPlugin();
-		if(nOutput > m_nSlot && nOutput != PLUGINDEX_INVALID)
+		if(nOutput > m_nSlot && nOutput < MAX_MIXPLUGINS)
 		{
 			outputPlug = m_SndFile.m_MixPlugins[nOutput].pMixPlugin;
 		}
@@ -793,6 +797,8 @@ void IMidiPlugin::MidiPitchBendRaw(int32 pitchbend, CHANNELINDEX trackerChn)
 // Bend MIDI pitch for given MIDI channel using fine tracker param (one unit = 1/64th of a note step)
 void IMidiPlugin::MidiPitchBend(int32 increment, int8 pwd, CHANNELINDEX trackerChn)
 {
+	if(!pwd)
+		return;
 	const auto midiCh = GetMidiChannel(trackerChn);
 	if(m_SndFile.m_playBehaviour[kOldMIDIPitchBends])
 	{
@@ -1066,6 +1072,23 @@ void SNDMIXPLUGIN::Destroy()
 	}
 	pluginData.clear();
 	pluginData.shrink_to_fit();
+}
+
+
+void SNDMIXPLUGIN::Sanitize(PLUGINDEX plug)
+{
+	if(!IsOutputToMaster())
+	{
+		if(PLUGINDEX outPlug = GetOutputPlugin(); outPlug <= plug || outPlug >= MAX_MIXPLUGINS)
+			SetOutputToMaster();
+	}
+	if(GetMixMode() >= PluginMixMode::NumMixModes)
+		SetMixMode(PluginMixMode::Default);
+	if(GetGain() < 1)
+		SetGain(10);
+	Info.routingFlags &= SNDMIXPLUGININFO::allFlags;
+	Info.reserved = 0;
+	std::fill(Info.dwReserved, Info.dwReserved + std::size(Info.dwReserved), 0);
 }
 
 

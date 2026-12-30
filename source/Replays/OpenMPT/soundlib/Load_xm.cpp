@@ -497,9 +497,13 @@ static bool ReadSampleData(ModSample &sample, SampleIO sampleFlags, FileReader &
 						if(ret == 0)
 						{
 							eof = true;
+						} else if(ret == OV_HOLE)
+						{
+							// stream hole, just try to continue
 						} else if(ret < 0)
 						{
-							// stream error, just try to continue
+							// stream error, do not continue to avoid invalid state in libvorbis/libvorbisfile
+							eof = true;
 						} else
 						{
 							decodedSamples = ret;
@@ -562,6 +566,7 @@ static bool ReadSampleData(ModSample &sample, SampleIO sampleFlags, FileReader &
 			// Header has been read, proceed to reading the sample data
 			sample.AllocateSample();
 			SmpLength offset = 0;
+			int no_progress_count = 0;
 			while((error == VORBIS__no_error || (error == VORBIS_need_more_data && dataLeft > 0))
 				&& offset < sample.nLength && sample.HasSampleData())
 			{
@@ -583,6 +588,25 @@ static bool ReadSampleData(ModSample &sample, SampleIO sampleFlags, FileReader &
 					}
 				}
 				offset += decodedSamples;
+				if((error == VORBIS_need_more_data) && (consumed == 0) && (decodedSamples == 0))
+				{
+					// No further progress possible.
+					// This can happen if the last packet is incomplete or truncated, or if the last page is corrupt.
+					break;
+				}
+				if((consumed == 0) && (decodedSamples == 0))
+				{
+					no_progress_count++;
+					// There can be up to 255 empty packets in an Ogg page, which would advance neither consumed nor decodedSamples,
+					// otherwise we are dealing with a severely corrupted file.
+					if(no_progress_count > 255)
+					{
+						break;
+					}
+				} else
+				{
+					no_progress_count = 0;
+				}
 				error = stb_vorbis_get_error(vorb);
 			}
 			stb_vorbis_close(vorb);
@@ -699,6 +723,8 @@ bool CSoundFile::ReadXM(FileReader &file, ModLoadingFlags loadFlags)
 				madeWithTracker = UL_("MadTracker 2");
 		} else if(!memcmp(fileHeader.trackerName, "Skale Tracker\0", 14) || !memcmp(fileHeader.trackerName, "Sk@le Tracker\0", 14))
 		{
+			m_playBehaviour.set(kITPingPongMode);
+			m_playBehaviour.reset(kFT2FinetunePrecision);
 			m_playBehaviour.reset(kFT2ST3OffsetOutOfRange);
 			// Fix arpeggios in KAPTENFL.XM
 			m_playBehaviour.reset(kFT2Arpeggio);
@@ -1487,13 +1513,13 @@ bool CSoundFile::SaveXM(std::ostream &f, bool compatibilityExport)
 			if(samples[smp] <= GetNumSamples())
 			{
 				xmSample.ConvertToXM(Samples[samples[smp]], GetType(), compatibilityExport);
+				mpt::String::WriteBuf(mpt::String::spacePadded, xmSample.name) = m_szNames[samples[smp]];
 			} else
 			{
 				MemsetZero(xmSample);
+				std::fill(std::begin(xmSample.name), std::end(xmSample.name), ' ');
 			}
 			sampleFlags[smp] = xmSample.GetSampleFormat();
-
-			mpt::String::WriteBuf(mpt::String::spacePadded, xmSample.name) = m_szNames[samples[smp]];
 
 			mpt::IO::Write(f, xmSample);
 		}

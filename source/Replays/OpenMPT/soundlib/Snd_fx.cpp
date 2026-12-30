@@ -737,10 +737,9 @@ std::vector<GetLengthType> CSoundFile::GetLength(enmGetLengthResetMode adjustMod
 						chn.nOldVolParam = chn.rowCommand.vol;
 					break;
 				case VOLCMD_TONEPORTAMENTO:
-					if(chn.rowCommand.vol)
 					{
 						const auto [porta, clearEffectCommand] = GetVolCmdTonePorta(chn.rowCommand, 0);
-						chn.portamentoSlide = porta;
+						InitTonePortamento(chn, porta);
 						if(clearEffectCommand)
 							command = CMD_NONE;
 					}
@@ -1111,16 +1110,17 @@ std::vector<GetLengthType> CSoundFile::GetLength(enmGetLengthResetMode adjustMod
 					HandleDigiSamplePlayDirection(playState, nChn);
 					memory.chnSettings[nChn].incChanged = true;
 
-					if((m.command == CMD_MODCMDEX || m.command == CMD_S3MCMDEX) && (m.param & 0xF0) == 0xD0 && paramLo < numTicks)
+					const uint32 numTicksWithoutLoops = playState.m_nMusicSpeed + playState.m_nFrameDelay;
+					if((m.command == CMD_MODCMDEX || m.command == CMD_S3MCMDEX) && (m.param & 0xF0) == 0xD0 && paramLo < numTicksWithoutLoops)
 					{
 						startTick = paramLo;
-					} else if(m.command == CMD_DELAYCUT && paramHi < numTicks)
+					} else if(m.command == CMD_DELAYCUT && paramHi < numTicksWithoutLoops)
 					{
 						startTick = paramHi;
 					}
 					if(playState.m_nPatternDelay > 1 && startTick != 0 && (GetType() & (MOD_TYPE_S3M | MOD_TYPE_IT | MOD_TYPE_MPT)))
 					{
-						startTick += (playState.m_nMusicSpeed + playState.m_nFrameDelay) * (playState.m_nPatternDelay - 1);
+						startTick += numTicksWithoutLoops * (playState.m_nPatternDelay - 1);
 					}
 					if(!porta) memory.chnSettings[nChn].ticksToRender = 0;
 
@@ -2555,6 +2555,7 @@ CHANNELINDEX CSoundFile::CheckNNA(CHANNELINDEX nChn, uint32 instr, int note, boo
 
 	chn.nMasterChn = nChn < GetNumChannels() ? nChn + 1 : 0;
 	chn.nCommand = CMD_NONE;
+	chn.rowCommand.Clear();
 	chn.nnaChannelAge = 0;
 	chn.nnaGeneration = ++srcChn.nnaGeneration;
 
@@ -6122,6 +6123,11 @@ void CSoundFile::DoFreqSlide(ModChannel &chn, int32 &period, int32 amount, bool 
 	{
 		period -= amount;
 	}
+
+	// Test case: FreqWraparound.xm
+	if(m_playBehaviour[kFT2Periods] && static_cast<int16>(period) > 31999 && amount < 0)
+		period = 31999;
+
 	if(period < 1)
 	{
 		period = 1;
@@ -6252,6 +6258,7 @@ void CSoundFile::SetSpeed(PlayState &playState, uint32 param) const
 		playState.m_nMusicSpeed = std::max(param >> 4, uint32(1));
 		playState.m_nMusicTempo = ConvertST2Tempo(static_cast<uint8>(param));
 	}
+	LimitMax(playState.m_nMusicSpeed, MAX_TICKS_PER_ROW);
 }
 
 

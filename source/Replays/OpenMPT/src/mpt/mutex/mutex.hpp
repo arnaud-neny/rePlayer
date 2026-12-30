@@ -33,9 +33,12 @@
 #include <shared_mutex>
 #include <type_traits>
 #endif
-#elif MPT_MUTEX_WIN32
+#else // !MPT_MUTEX_STD
+#include <utility>
+#endif // MPT_MUTEX_STD
+#if MPT_MUTEX_WIN32
 #include <windows.h>
-#endif // MPT_MUTEX
+#endif // MPT_MUTEX_WIN32
 
 
 
@@ -168,30 +171,216 @@ public:
 
 #endif // MPT_MUTEX
 
+
+
 #if MPT_MUTEX_STD
+
+using defer_lock_t = std::defer_lock_t;
+using try_to_lock_t = std::try_to_lock_t;
+using adopt_lock_t = std::adopt_lock_t;
+
+inline constexpr mpt::defer_lock_t defer_lock{};
+inline constexpr mpt::try_to_lock_t try_to_lock{};
+inline constexpr mpt::adopt_lock_t adopt_lock{};
 
 template <typename T>
 using lock_guard = std::lock_guard<T>;
 
+template <typename T>
+using unique_lock = std::unique_lock<T>;
+
 #else // !MPT_MUTEX_STD
 
-// compatible with c++11 std::lock_guard, can eventually be replaced without touching any usage site
+struct defer_lock_t {
+	explicit defer_lock_t() = default;
+};
+struct try_to_lock_t {
+	explicit try_to_lock_t() = default;
+};
+struct adopt_lock_t {
+	explicit adopt_lock_t() = default;
+};
+
+inline constexpr mpt::defer_lock_t defer_lock{};
+inline constexpr mpt::try_to_lock_t try_to_lock{};
+inline constexpr mpt::adopt_lock_t adopt_lock{};
+
 template <typename mutex_type>
 class lock_guard {
 private:
-	mutex_type & mutex;
+	mutex_type & m_mutex;
+public:
+	explicit lock_guard(mutex_type & m)
+		: m_mutex(m) {
+		m_mutex.lock();
+	}
+	lock_guard(mutex_type & m, mpt::adopt_lock_t)
+		: m_mutex(m) {
+		return;
+	}
+	lock_guard(const lock_guard &) = delete;
+	lock_guard & operator=(const lock_guard &) = delete;
+	~lock_guard() {
+		m_mutex.unlock();
+	}
+};
+
+//struct operation_not_permitted {};
+//struct operation_would_deadlock {};
+
+template <typename mutex_type>
+class unique_lock {
+
+private:
+	mutex_type * m_mutex = nullptr;
+	bool m_locked = false;
 
 public:
-	lock_guard(mutex_type & m)
-		: mutex(m) {
-		mutex.lock();
+	unique_lock(unique_lock && other) noexcept
+		: m_mutex{nullptr} {
+		other.swap(*this);
 	}
-	~lock_guard() {
-		mutex.unlock();
+	unique_lock(const unique_lock &) = delete;
+	unique_lock & operator=(const unique_lock &) = delete;
+	explicit unique_lock(mutex_type & m)
+		: m_mutex(&m) {
+		m_mutex->lock();
+		m_locked = true;
+	}
+	unique_lock(mutex_type & m, mpt::defer_lock_t) noexcept
+		: m_mutex(&m) {
+		return;
+	}
+	unique_lock(mutex_type & m, mpt::try_to_lock_t)
+		: m_mutex(&m) {
+		m_locked = m_mutex->try_lock();
+	}
+	unique_lock(mutex_type & m, mpt::adopt_lock_t)
+		: m_mutex(&m) {
+		m_locked = true;
+	}
+	unique_lock & operator=(unique_lock && other) noexcept {
+		if (this == &other) {
+			return *this;
+		}
+		unique_lock{std::move(other)}.swap(*this);
+		return *this;
+	}
+	void swap(unique_lock & other) noexcept {
+		using std::swap;
+		swap(m_mutex, other.m_mutex);
+		swap(m_locked, other.m_locked);
+	}
+	bool owns_lock() const noexcept {
+		return m_locked;
+	}
+	explicit operator bool() const noexcept {
+		return owns_lock();
+	}
+	void lock() {
+		ensure_lockable();
+		m_mutex->lock();
+		m_locked = true;
+	}
+	bool try_lock() {
+		ensure_lockable();
+		m_locked = m_mutex->try_lock();
+		return m_locked;
+	}
+	void unlock() {
+		ensure_unlockable();
+		m_mutex->unlock();
+		m_locked = false;
+	}
+	[[nodiscard]] mutex_type * mutex() const noexcept {
+		return m_mutex;
+	}
+	mutex_type * release() noexcept {
+		mutex_type * result = m_mutex;
+		m_mutex = nullptr;
+		m_locked = false;
+		return result;
+	}
+	~unique_lock() {
+		if (m_locked) {
+			m_mutex->unlock();
+			m_locked = false;
+		}
+	}
+
+private:
+	void ensure_lockable() const {
+		// intentionally left empty to avoid dependencies on system_error
+		//if (!m_mutex) {
+		//	throw operation_not_permitted{};
+		//}
+		//if (m_locked) {
+		//	throw operation_would_deadlock{};
+		//}
+	}
+	void ensure_unlockable() const {
+		// intentionally left empty to avoid dependencies on system_error
+		//if (!m_mutex) {
+		//	throw operation_not_permitted{};
+		//}
+		//if (!m_locked) {
+		//	throw operation_not_permitted{};
+		//}
 	}
 };
 
 #endif // MPT_MUTEX_STD
+
+
+
+template <typename mutex_type>
+class saturating_unique_lock
+	: private mpt::unique_lock<mutex_type> {
+
+public:
+
+	explicit inline saturating_unique_lock(mutex_type & m)
+		: mpt::unique_lock<mutex_type>{m} {
+		return;
+	}
+
+	inline saturating_unique_lock(mutex_type & m, mpt::defer_lock_t)
+		: mpt::unique_lock<mutex_type>{m, mpt::defer_lock} {
+		return;
+	}
+
+	inline saturating_unique_lock(mutex_type & m, mpt::try_to_lock_t)
+		: mpt::unique_lock<mutex_type>{m, mpt::try_to_lock} {
+		return;
+	}
+
+	inline saturating_unique_lock(mutex_type & m, mpt::adopt_lock_t)
+		: mpt::unique_lock<mutex_type>{m, mpt::adopt_lock} {
+		return;
+	}
+
+	saturating_unique_lock(saturating_unique_lock &) = delete;
+
+	saturating_unique_lock(saturating_unique_lock && other) noexcept = default;
+
+	saturating_unique_lock & operator=(saturating_unique_lock &) = delete;
+
+	saturating_unique_lock & operator=(saturating_unique_lock && other) noexcept = default;
+
+	inline void set_locked() {
+		if (!mpt::unique_lock<mutex_type>::owns_lock()) {
+			mpt::unique_lock<mutex_type>::lock();
+		}
+	}
+
+	inline void set_unlocked() {
+		if (mpt::unique_lock<mutex_type>::owns_lock()) {
+			mpt::unique_lock<mutex_type>::unlock();
+		}
+	}
+
+	~saturating_unique_lock() = default;
+};
 
 
 
