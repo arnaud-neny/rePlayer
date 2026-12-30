@@ -249,6 +249,7 @@ Or add some comments (and likes) there:
 - [sc68](https://sourceforge.net/projects/sc68): Atari ST and Amiga music player (sc68, sndh).
 - [SidPlay](https://github.com/libsidplayfp/libsidplayfp): Commodore 64 formats (sid, mus).
 - [SkaleTracker](https://www.pouet.net/prod.php?which=20929): Skale Tracker is a music tracker developed by Ruben Ramos Salvador (baktery) in the year 1998. Reversed engineered using Claude.
+- [Sointu](https://github.com/vsariola/sointu): a modular software synthesizer and tracker for 4k intros, fork of 4klang. Ported to C++ using Claude.
 - SoundMon: Sound Monitor (bp-bp3). I've rewritten some parts of the code as it didn't work as intented.
 - [SunVox](https://warmplace.ru/soft/sunvox): SunVox is a small, fast and powerful modular synthesizer with pattern-based sequencer (tracker).
 - [TIATracker](https://bitbucket.org/kylearan/tiatracker): a music tracker for making Atari VCS 2600 music on the PC, including a new sound routine for the VCS.

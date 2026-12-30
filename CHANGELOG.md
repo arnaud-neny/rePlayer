@@ -5,6 +5,10 @@
 
 ## Current version
 
+v0.22.23:
+- Added Sointu
+- Bug fixes
+
 v0.22.22:
 - Added GameBoy Tracker
 - Updated Conspiracy's MVX Synth to reverse engineered source code
@@ -16,7 +20,6 @@ v0.22.22:
 - Updated Skale Tracker to reverse engineered source code
 - Updated V2 Redux to r120
 - Updated libarchive to 3.8.12
-- Bug fixes
 
 v0.22.21:
 - Updated adplug to 2.4 r958

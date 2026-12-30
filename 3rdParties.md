@@ -70,6 +70,7 @@
 - SidPlay: https://github.com/libsidplayfp/libsidplayfp & https://github.com/libsidplayfp/libresidfp
 - SkaleTracker: https://www.pouet.net/prod.php?which=20929 & https://modland.com/pub/software/trackers/Windows/Skale%20Tracker
   Reversed engineered.
+- Sointu: https://github.com/vsariola/sointu
 - SoundMon: Brian Postma website is gone.  
   Partially rewritten and fixed from original code.
 - SunVox: https://warmplace.ru/soft/sunvox
