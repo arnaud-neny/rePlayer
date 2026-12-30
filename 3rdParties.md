@@ -30,6 +30,8 @@
 - FMPlayer: https://github.com/myon98/98fmplayer
 - Furnace: https://github.com/tildearrow/furnace
 - game-music-emu: https://github.com/libgme/game-music-emu
+- GameBoy Tracker: https://vgmpf.com/Wiki/index.php?title=Game_Boy_Tracker & https://rv6502.ca/2014/07/17/game-boy-tracker-replay-routines-released/
+  Reversed engineered.
 - gbsplay: https://github.com/mmitch/gbsplay
 - GoatTracker: https://sourceforge.net/p/goattracker2
 - Highly Advanced: https://github.com/losnoco/Cog
@@ -52,6 +54,7 @@
 - mdxmini: https://github.com/mistydemeo/mdxmini
 - MTPng: https://aminet.net/package/mus/play/mtpng_68k (and https://github.com/mrkite/soundsmith)
 - MVX: https://github.com/ConspiracyHu/apEx-public
+  Reversed engineered.
 - Nuade: https://github.com/emoon/nuade
 - OpenMPT: https://source.openmpt.org
   Some changes have been made to manually change the protracker timings (cia or vblank).
@@ -65,7 +68,8 @@
 - SBStudio: https://libpac.sourceforge.net
 - sc68: https://sourceforge.net/projects/sc68
 - SidPlay: https://github.com/libsidplayfp/libsidplayfp & https://github.com/libsidplayfp/libresidfp
-- SkaleTracker: https://www.pouet.net/prod.php?which=20929
+- SkaleTracker: https://www.pouet.net/prod.php?which=20929 & https://modland.com/pub/software/trackers/Windows/Skale%20Tracker
+  Reversed engineered.
 - SoundMon: Brian Postma website is gone.  
   Partially rewritten and fixed from original code.
 - SunVox: https://warmplace.ru/soft/sunvox

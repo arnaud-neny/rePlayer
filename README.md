@@ -215,6 +215,7 @@ Or add some comments (and likes) there:
 - [FMPlayer](https://github.com/myon98/98fmplayer): PC-98 FM driver emulation.
 - [Furnace](https://github.com/tildearrow/furnace): a multi-system chiptune tracker compatible with DefleMask modules.
 - [game-music-emu](https://github.com/libgme/game-music-emu): collection of audio emulators for assorted video game console hardware (NES, Megadrive, Gameboy...).
+- [GameBoy Tracker](https://vgmpf.com/Wiki/index.php?title=Game_Boy_Tracker): GameBoy Tracker, originally titled Paragon 5 GameBoy Tracker, is a tracker made for creating music and sound effects for the Game Boy and Game Boy Color. Reversed engineered using Claude.
 - [gbsplay](https://github.com/mmitch/gbsplay): Gameboy sound player.
 - [GoatTracker](https://sourceforge.net/p/goattracker2): A crossplatform music editor for creating Commodore 64 music.
 - [Highly Advanced](https://bitbucket.org/losnoco/cog): Gameboy Advanced player.
@@ -233,7 +234,7 @@ Or add some comments (and likes) there:
 - [libvgm](https://github.com/ValleyBell/libvgm): to play vgm files (consoles).
 - [mdxmini](https://github.com/mistydemeo/mdxmini): play back MDX chiptunes from the X68000 home computer.
 - [MTPng](https://aminet.net/package/mus/play/mtpng_68k): MegaTracker Player (MTP or MTPng) is a program which will play most Apple IIgs SoundSmith and MegaTracker songs on your more modern computer.
-- [MVX](https://github.com/ConspiracyHu/apEx-public): Conspiracy's MVX Synth.
+- [MVX](https://github.com/ConspiracyHu/apEx-public): Conspiracy's MVX Synth. Reversed engineered using Claude.
 - [NEZplug++](https://github.com/jprjr/libnezplug): using the [libnezplug](http://offgao.net/program/nezplug++.html) fork to decode .nsf, .nsfe, .hes, .kss, .gbr, .gbs, .ay, .sgc, .nsd, .mus.
 - [Nuade](https://github.com/emoon/nuade): Nuade is a port of the player routines used in UADE from 68000 assembly to C.
 - [OpenMPT](https://lib.openmpt.org/libopenmpt): all protracker like formats (ProTracker, Fast Tracker, Scream Tracker, Impulse Tracker...).
@@ -247,7 +248,7 @@ Or add some comments (and likes) there:
 - [SBStudio](https://libpac.sourceforge.net): SBStudio is a tracker for MS-DOS written by Henning Hellstroem in the early 1990s.
 - [sc68](https://sourceforge.net/projects/sc68): Atari ST and Amiga music player (sc68, sndh).
 - [SidPlay](https://github.com/libsidplayfp/libsidplayfp): Commodore 64 formats (sid, mus).
-- [SkaleTracker](https://www.pouet.net/prod.php?which=20929): Skale Tracker is a music tracker developed by Ruben Ramos Salvador (baktery) in the year 1998.
+- [SkaleTracker](https://www.pouet.net/prod.php?which=20929): Skale Tracker is a music tracker developed by Ruben Ramos Salvador (baktery) in the year 1998. Reversed engineered using Claude.
 - SoundMon: Sound Monitor (bp-bp3). I've rewritten some parts of the code as it didn't work as intented.
 - [SunVox](https://warmplace.ru/soft/sunvox): SunVox is a small, fast and powerful modular synthesizer with pattern-based sequencer (tracker).
 - [TIATracker](https://bitbucket.org/kylearan/tiatracker): a music tracker for making Atari VCS 2600 music on the PC, including a new sound routine for the VCS.
