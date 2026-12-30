@@ -136,6 +136,7 @@ namespace rePlayer
         m_surround.Enable((settings && settings->overrideSurround) ? settings->surround : ms_surround);
 
         pre_song_set_interp_mode(m_songs[0], PreInterpMode((settings && settings->overrideFilter) ? settings->filter : ms_filter));
+        pre_song_set_wave_quality(m_songs[0], PreWaveQuality((settings && settings->overrideWaveQuality) ? settings->waveQuality : ms_waveQuality));
     }
 
     void ReplayPreTracker::SetSubsong(uint32_t subsongIndex)
