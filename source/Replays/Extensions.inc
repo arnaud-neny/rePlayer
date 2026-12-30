@@ -1032,3 +1032,5 @@ EXTENSION(nxms)         // VGMStream
 EXTENSION(opusnsw)      // VGMStream
 EXTENSION(ste)          // VGMStream
 EXTENSION(sp2)          // GME
+EXTENSION(yml)          // Sointu
+EXTENSION(json)         // Sointu

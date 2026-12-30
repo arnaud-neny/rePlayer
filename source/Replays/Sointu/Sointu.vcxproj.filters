@@ -1,0 +1,50 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="Source Files\SointuPlayer">
+      <UniqueIdentifier>{b168c518-cd3b-43c1-a798-aebf2aaad609}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Resource Files">
+      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
+      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="ReplaySointu.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SointuPlayer\SointuPlayer.h">
+      <Filter>Source Files\SointuPlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SointuPlayer\SointuSong.h">
+      <Filter>Source Files\SointuPlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SointuPlayer\SointuSynth.h">
+      <Filter>Source Files\SointuPlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SointuPlayer\SointuYaml.h">
+      <Filter>Source Files\SointuPlayer</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="ReplaySointu.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SointuPlayer\SointuPlayer.cpp">
+      <Filter>Source Files\SointuPlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SointuPlayer\SointuSong.cpp">
+      <Filter>Source Files\SointuPlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SointuPlayer\SointuSynth.cpp">
+      <Filter>Source Files\SointuPlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SointuPlayer\SointuYaml.cpp">
+      <Filter>Source Files\SointuPlayer</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>

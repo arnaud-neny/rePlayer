@@ -34,10 +34,11 @@ namespace rePlayer
             struct 
             {
                 eExtension ext : 11;
-                eReplay replay : 6;
-                uint32_t databaseDay : 15;
+                eReplay replay : 7;
+                uint32_t databaseDay : 14;
             };
         };
+        static_assert(uint16_t(eReplay::Count) <= 128 && uint16_t(eExtension::Count) <= 2048);
         Subsongs subsongs;                                      // offset : 40
 
         SongData();
@@ -117,7 +118,7 @@ namespace rePlayer
         void CopyTo(SongSheet* song) const;
         void CopySubsongsTo(SongSheet* song) const;
 
-        static constexpr uint32_t kVersion = Version(0, 22, 20);
+        static constexpr uint32_t kVersion = Version(0, 22, 23);
         void Patch(Database& db, uint32_t version);
 
     private:

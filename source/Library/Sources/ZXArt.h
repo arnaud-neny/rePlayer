@@ -67,14 +67,14 @@ namespace rePlayer
             uint32_t id;
             Chars name;
             eExtension ext : 11;
-            eReplay replay : 6;
-            uint32_t year : 15;
+            eReplay replay : 7;
+            uint32_t year : 14;
             uint16_t numArtists;
             uint16_t artists[0];
 
             static uint32_t Size() { return offsetof(ZxArtSong, artists); }
         };
-        static_assert(uint16_t(eReplay::Count) <= 64 && uint16_t(eExtension::Count) <= 2048);
+        static_assert(uint16_t(eReplay::Count) <= 128 && uint16_t(eExtension::Count) <= 2048);
 
         struct SongSource
         {

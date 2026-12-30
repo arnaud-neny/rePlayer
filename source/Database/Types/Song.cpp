@@ -370,6 +370,27 @@ namespace rePlayer
             replay = eReplay(oldType.replay);
             databaseDay = oldDatabaseDay;
         }
+        // replay size increase
+        else if (version < Version(0, 22, 23))
+        {
+            struct MediaType17
+            {
+                uint32_t ext : 11;
+                uint32_t replay : 6;
+                uint32_t databaseDay : 15;
+            };
+            const auto convert = [](auto& song)
+            {
+                auto oldType = rCast<MediaType17>(song.dataType);
+                song.ext = eExtension(oldType.ext);
+                song.replay = eReplay(oldType.replay);
+                song.databaseDay = oldType.databaseDay;
+            };
+            if (dataSize != 0)
+                convert(*this);
+            else // too big to be saved as a blob
+                convert(*Dynamic());
+        }
 
         // replay gain added a field to subsongdata
         static constexpr uint32_t kVersionReplayGain = Version(0, 22, 1);
