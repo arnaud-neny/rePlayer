@@ -5,6 +5,9 @@
       <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
       <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
     </Filter>
+    <Filter Include="Source Files\SkalePlayer">
+      <UniqueIdentifier>{8E0B6C52-3D0A-4B7E-9C1F-6A5D2B9E7F14}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Resource Files">
       <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
       <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
@@ -14,13 +17,100 @@
     <ClInclude Include="ReplaySkaleTracker.h">
       <Filter>Source Files</Filter>
     </ClInclude>
-    <ClInclude Include="SkalePlayer\Include\SkalePlayer.h">
-      <Filter>Source Files</Filter>
+    <ClInclude Include="SkalePlayer\SkaleEffect.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkaleEffectFreeverb2.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkaleEffectMdaDelay.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkaleEffectMdaImage.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkaleEffectMdaRoundpan.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkaleEffectMdaStereo.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkaleEffectMdaThruZero.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkaleEffectSChorus.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkaleEffectScMultiTapDelay.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkaleEffectSDelay.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkaleEffectSEcho.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkaleEffectSFlanger.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkalePlayer.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkaleSong.h">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="SkalePlayer\SkaleVoice.h">
+      <Filter>Source Files\SkalePlayer</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ReplaySkaleTracker.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleEffect.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleEffectFreeverb2.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleEffectMdaDelay.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleEffectMdaImage.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleEffectMdaRoundpan.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleEffectMdaStereo.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleEffectMdaThruZero.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleEffectSChorus.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleEffectScMultiTapDelay.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleEffectSDelay.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleEffectSEcho.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleEffectSFlanger.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkalePlayer.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleSong.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="SkalePlayer\SkaleVoice.cpp">
+      <Filter>Source Files\SkalePlayer</Filter>
     </ClCompile>
   </ItemGroup>
 </Project>

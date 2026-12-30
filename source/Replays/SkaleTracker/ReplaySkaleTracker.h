@@ -3,20 +3,36 @@
 #include <Replay.inl.h>
 #include <Audio/AudioTypes.h>
 
-#include "Bridge/BridgeShared.h"
+namespace skale
+{
+    class Player;
+}
+// namespace skale
 
 namespace rePlayer
 {
     class ReplaySkaleTracker : public Replay
     {
     public:
+        static bool Init(SharedContexts* ctx, Window& window);
+
         static Replay* Load(io::Stream* stream, CommandBuffer metadata);
+
+        static bool DisplaySettings();
 
         struct Settings : public Command<Settings, eReplay::SkaleTracker>
         {
-            LoopInfo loop = {};
+            union
+            {
+                uint32_t value = 0;
+                struct
+                {
+                    uint32_t overrideUseEffectG : 1;
+                    uint32_t useEffectG : 1;
+                };
+            };
 
-            Settings() = default;
+            bool IsValid() const { return numEntries == sizeof(value) / sizeof(uint32_t); } // it was the duration of the song in the previous versions
 
             static void Edit(ReplayMetadataContext& context);
         };
@@ -24,7 +40,7 @@ namespace rePlayer
     public:
         ~ReplaySkaleTracker() override;
 
-        uint32_t GetSampleRate() const override { return 44100; }
+        uint32_t GetSampleRate() const override { return kSampleRate; }
         bool IsSeekable() const override { return false; }
 
         uint32_t Render(StereoSample* output, uint32_t numSamples) override;
@@ -38,23 +54,31 @@ namespace rePlayer
         uint32_t GetNumSubsongs() const override;
         std::string GetExtraInfo() const override;
         std::string GetInfo() const override;
+        const Properties& BuildProperties() override;
+
+        Patterns UpdatePatterns(uint32_t numSamples, uint32_t numLines, uint32_t charWidth, uint32_t spaceWidth, Patterns::Flags flags) override;
 
     private:
-        ReplaySkaleTracker(void* hProcess, void* hThread, void* hFileMapping, void* hRequestEvent, void* hResponseEvent, SharedMemory* sharedMemory);
+        static constexpr uint32_t kSampleRate = 44100;
 
     private:
-        void* m_hProcess;
-        void* m_hThread;
-        void* m_hFileMapping;
-        void* m_hRequestEvent;
-        void* m_hResponseEvent;
-        SharedMemory* m_sharedMemory;
+        ReplaySkaleTracker(skale::Player* player);
 
-        uint32_t mNumSamples = 0;
+        std::string GetComments() const;
+        void UpdateWarnings();
 
-        LoopInfo m_loop = {};
-        uint64_t m_currentDuration = 0;
-        uint64_t m_currentPosition = 0;
+        static std::string GetNoteName(uint32_t note);
+        static Patterns::ColorIndex GetEffectColor(uint8_t effect, uint8_t param);
+
+    private:
+        skale::Player* m_player;
+        skale::Player* m_visuals; // synchronized with what is heard, for the properties and the patterns
+
+        std::string m_warnings;
+        Properties m_properties;
+
+        static int32_t ms_useEffectG;
+        static int32_t ms_patterns;
     };
 }
 // namespace rePlayer

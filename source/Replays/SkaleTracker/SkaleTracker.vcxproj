@@ -94,7 +94,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir);$(SolutionDir)Core;$(SolutionDir)Replays;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir);$(SolutionDir)Core;$(SolutionDir)Replays;$(SolutionDir)3rdParty\ogg\include;$(SolutionDir)3rdParty\vorbis\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/wd4201 /wd4706 %(AdditionalOptions)</AdditionalOptions>
       <ObjectFileName>$(IntDir)%(RelativeDir)\</ObjectFileName>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
@@ -103,7 +103,7 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
-      <AdditionalDependencies>Core.lib;Replay.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Replay.lib;ogg.lib;vorbis.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir)..\</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -115,7 +115,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir);$(SolutionDir)Core;$(SolutionDir)Replays;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir);$(SolutionDir)Core;$(SolutionDir)Replays;$(SolutionDir)3rdParty\ogg\include;$(SolutionDir)3rdParty\vorbis\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/wd4201 /wd4706 %(AdditionalOptions)</AdditionalOptions>
       <ObjectFileName>$(IntDir)%(RelativeDir)\</ObjectFileName>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
@@ -124,7 +124,7 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
-      <AdditionalDependencies>Core.lib;Replay.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Replay.lib;ogg.lib;vorbis.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir)..\</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -138,7 +138,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir);$(SolutionDir)Core;$(SolutionDir)Replays;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir);$(SolutionDir)Core;$(SolutionDir)Replays;$(SolutionDir)3rdParty\ogg\include;$(SolutionDir)3rdParty\vorbis\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/wd4201 /wd4706 %(AdditionalOptions)</AdditionalOptions>
       <ObjectFileName>$(IntDir)%(RelativeDir)\</ObjectFileName>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
@@ -149,7 +149,7 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
-      <AdditionalDependencies>Core.lib;Replay.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Replay.lib;ogg.lib;vorbis.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir)..\</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent>
@@ -167,7 +167,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays\$(TargetFileName) &gt; nul 2
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir);$(SolutionDir)Core;$(SolutionDir)Replays;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir);$(SolutionDir)Core;$(SolutionDir)Replays;$(SolutionDir)3rdParty\ogg\include;$(SolutionDir)3rdParty\vorbis\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/wd4201 /wd4706 %(AdditionalOptions)</AdditionalOptions>
       <ObjectFileName>$(IntDir)%(RelativeDir)\</ObjectFileName>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
@@ -178,7 +178,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays\$(TargetFileName) &gt; nul 2
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
-      <AdditionalDependencies>Core.lib;Replay.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Replay.lib;ogg.lib;vorbis.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir)..\</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent>
@@ -188,10 +188,39 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="ReplaySkaleTracker.h" />
-    <ClInclude Include="SkalePlayer\Include\SkalePlayer.h" />
+    <ClInclude Include="SkalePlayer\SkaleEffect.h" />
+    <ClInclude Include="SkalePlayer\SkaleEffectFreeverb2.h" />
+    <ClInclude Include="SkalePlayer\SkaleEffectMdaDelay.h" />
+    <ClInclude Include="SkalePlayer\SkaleEffectMdaImage.h" />
+    <ClInclude Include="SkalePlayer\SkaleEffectMdaRoundpan.h" />
+    <ClInclude Include="SkalePlayer\SkaleEffectMdaStereo.h" />
+    <ClInclude Include="SkalePlayer\SkaleEffectMdaThruZero.h" />
+    <ClInclude Include="SkalePlayer\SkaleEffectSChorus.h" />
+    <ClInclude Include="SkalePlayer\SkaleEffectScMultiTapDelay.h" />
+    <ClInclude Include="SkalePlayer\SkaleEffectSDelay.h" />
+    <ClInclude Include="SkalePlayer\SkaleEffectSEcho.h" />
+    <ClInclude Include="SkalePlayer\SkaleEffectSFlanger.h" />
+    <ClInclude Include="SkalePlayer\SkalePlayer.h" />
+    <ClInclude Include="SkalePlayer\SkaleSong.h" />
+    <ClInclude Include="SkalePlayer\SkaleVoice.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ReplaySkaleTracker.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleEffect.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleEffectFreeverb2.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleEffectMdaDelay.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleEffectMdaImage.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleEffectMdaRoundpan.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleEffectMdaStereo.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleEffectMdaThruZero.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleEffectSChorus.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleEffectScMultiTapDelay.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleEffectSDelay.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleEffectSEcho.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleEffectSFlanger.cpp" />
+    <ClCompile Include="SkalePlayer\SkalePlayer.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleSong.cpp" />
+    <ClCompile Include="SkalePlayer\SkaleVoice.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
