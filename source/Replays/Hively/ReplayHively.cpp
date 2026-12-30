@@ -35,7 +35,7 @@ namespace rePlayer
 
         window.RegisterSerializedData(ms_stereoSeparation, "ReplayHivelyStereoSeparation");
         window.RegisterSerializedData(ms_surround, "ReplayHivelySurround");
-        window.RegisterSerializedData(ms_surround, "ReplayHivelyPatterns");
+        window.RegisterSerializedData(ms_patterns, "ReplayHivelyPatterns");
 
         return false;
     }
