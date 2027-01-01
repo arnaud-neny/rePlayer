@@ -1,0 +1,59 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="Source Files\DreamPlayer">
+      <UniqueIdentifier>{42dfbbb6-cd5a-47e2-85a1-cec45d202f1e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Resource Files">
+      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
+      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="ReplayDreamStation.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DreamPlayer\DreamEffect.h">
+      <Filter>Source Files\DreamPlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="DreamPlayer\DreamMath.h">
+      <Filter>Source Files\DreamPlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="DreamPlayer\DreamPlayer.h">
+      <Filter>Source Files\DreamPlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="DreamPlayer\DreamSong.h">
+      <Filter>Source Files\DreamPlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="DreamPlayer\DreamTables.h">
+      <Filter>Source Files\DreamPlayer</Filter>
+    </ClInclude>
+    <ClInclude Include="DreamPlayer\DreamVoice.h">
+      <Filter>Source Files\DreamPlayer</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="ReplayDreamStation.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="DreamPlayer\DreamEffect.cpp">
+      <Filter>Source Files\DreamPlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="DreamPlayer\DreamPlayer.cpp">
+      <Filter>Source Files\DreamPlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="DreamPlayer\DreamSong.cpp">
+      <Filter>Source Files\DreamPlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="DreamPlayer\DreamTables.cpp">
+      <Filter>Source Files\DreamPlayer</Filter>
+    </ClCompile>
+    <ClCompile Include="DreamPlayer\DreamVoice.cpp">
+      <Filter>Source Files\DreamPlayer</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>

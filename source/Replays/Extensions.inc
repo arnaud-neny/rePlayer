@@ -179,7 +179,7 @@ EXTENSION(dm)           // Nuade & UADE: DeltaMusic1.3
 EXTENSION(dm2)          // Nuade & UADE: DeltaMusic2.0
 EXTENSION(dsr)          // Nuade & UADE: Desire
 EXTENSION(dsc)          // Nuade & UADE: DigitalSonixChrome
-EXTENSION(dss)          // Nuade & UADE: DigitalSoundStudio
+EXTENSION(dss)          // Nuade & UADE: DigitalSoundStudio & DreamStation
 EXTENSION(dns)          // Nuade & UADE & Future Composer: DynamicSynthesizer
 EXTENSION(ems)          // Nuade & UADE: EMS & EMS-6
 EXTENSION(ex)           // Nuade & UADE: FashionTracker
