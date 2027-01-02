@@ -305,6 +305,12 @@
     <ClInclude Include="adplug\fmk.h">
       <Filter>Source Files\adplug</Filter>
     </ClInclude>
+    <ClInclude Include="adplug\laa.h">
+      <Filter>Source Files\adplug</Filter>
+    </ClInclude>
+    <ClInclude Include="adplug\sci.h">
+      <Filter>Source Files\adplug</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ReplayAdLib.cpp">
@@ -566,6 +572,12 @@
       <Filter>Source Files\adplug</Filter>
     </ClCompile>
     <ClCompile Include="adplug\fmk.cpp">
+      <Filter>Source Files\adplug</Filter>
+    </ClCompile>
+    <ClCompile Include="adplug\laa.cpp">
+      <Filter>Source Files\adplug</Filter>
+    </ClCompile>
+    <ClCompile Include="adplug\sci.cpp">
       <Filter>Source Files\adplug</Filter>
     </ClCompile>
   </ItemGroup>

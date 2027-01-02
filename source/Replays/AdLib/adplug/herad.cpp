@@ -1,24 +1,24 @@
 /*
  * Adplug - Replayer for many OPL2/OPL3 audio file formats.
  * Copyright (C) 1999 - 2008 Simon Peter <dn.tlp@gmx.net>, et al.
- *
+ * 
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
  * License as published by the Free Software Foundation; either
  * version 2.1 of the License, or (at your option) any later version.
- *
+ * 
  * This library is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
  * Lesser General Public License for more details.
- *
+ * 
  * You should have received a copy of the GNU Lesser General Public
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *
  * herad.cpp - Herbulot AdLib Player by Stas'M <binarymaster@mail.ru>
  *
- * Thanks goes to co-workers:
+ * Thanks goes to co-workers: 
  *   -=CHE@TER=- (SQX decompression)
  *   SynaMax (general documentation, reverse-engineering, testing)
  *   Jepael (timer code sample, DOS driver shell)
@@ -130,57 +130,91 @@ bool isSQX(uint8_t * data)
 	return true;
 }
 
-uint16_t HSQ_decompress(uint8_t * data, int size, uint8_t * out)
+static inline bool read_u8(const uint8_t *&src, const uint8_t *src_end, uint8_t &val)
 {
-	uint32_t queue = 1;
-	int8_t bit;
-	int16_t offset;
-	uint16_t count, out_size = u16_unaligned(data);
-	uint8_t * src = data;
-	uint8_t * dst = out;
+	if (src + 1 > src_end)
+		return false;
+	val = *src++;
+	return true;
+}
 
-	src += 6;
+static inline bool read_u16(const uint8_t *&src, const uint8_t *src_end, uint16_t &val)
+{
+	if (src + 2 > src_end)
+		return false;
+	val = u16_unaligned(src);
+	src += 2;
+	return true;
+}
+
+uint16_t HSQ_decompress(uint8_t * data, int size, uint8_t * out, int max_out_size)
+{
+	if (size < 6 || max_out_size <= 0)
+		return 0;
+
+	uint32_t queue = 1;
+	uint8_t bit;
+	int16_t offset;
+	uint16_t count, word, out_size = u16_unaligned(data);
+	uint8_t byte_val;
+
+	if (out_size == 0 || out_size > max_out_size)
+		return 0;
+
+	const uint8_t * src = data + 6;
+	const uint8_t * src_end = data + size;
+	uint8_t * dst = out;
+	uint8_t * dst_end = out + max_out_size;
+
 	while (true)
 	{
 		// get next bit of the queue
 		if (queue == 1)
 		{
-			queue = u16_unaligned(src) | 0x10000;
-			src += 2;
+			if (!read_u16(src, src_end, word))
+				return 0;
+			queue = word | 0x10000;
 		}
 		bit = queue & 1;
 		queue >>= 1;
+
 		// if bit is non-zero
 		if (bit)
 		{
 			// copy next byte of the input to the output
-			*dst++ = *src++;
+			if (!read_u8(src, src_end, byte_val) || dst >= dst_end)
+				return 0;
+			*dst++ = byte_val;
 		}
 		else
 		{
 			// get next bit of the queue
 			if (queue == 1)
 			{
-				queue = u16_unaligned(src) | 0x10000;
-				src += 2;
+				if (!read_u16(src, src_end, word))
+					return 0;
+				queue = word | 0x10000;
 			}
 			bit = queue & 1;
 			queue >>= 1;
+
 			// if bit is non-zero
 			if (bit)
 			{
 				// count = next 3 bits of the input
 				// offset = next 13 bits of the input minus 8192
-				count = u16_unaligned(src);
+				if (!read_u16(src, src_end, count))
+					return 0;
 				offset = (count >> 3) - 8192;
 				count &= 7;
-				src += 2;
+
 				// if count is zero
 				if (!count)
 				{
 					// count = next 8 bits of the input
-					count = *(uint8_t *)src;
-					src++;
+					if (!read_u8(src, src_end, byte_val))
+						return 0;
+					count = byte_val;
 				}
 				// if count is zero
 				if (!count)
@@ -191,26 +225,36 @@ uint16_t HSQ_decompress(uint8_t * data, int size, uint8_t * out)
 				// count = next bit of the queue * 2 + next bit of the queue
 				if (queue == 1)
 				{
-					queue = u16_unaligned(src) | 0x10000;
-					src += 2;
+					if (!read_u16(src, src_end, word))
+						return 0;
+					queue = word | 0x10000;
 				}
 				bit = queue & 1;
 				queue >>= 1;
 				count = bit << 1;
+
 				if (queue == 1)
 				{
-					queue = u16_unaligned(src) | 0x10000;
-					src += 2;
+					if (!read_u16(src, src_end, word))
+						return 0;
+					queue = word | 0x10000;
 				}
 				bit = queue & 1;
 				queue >>= 1;
 				count += bit;
+
 				// offset = next 8 bits of the input minus 256
-				offset = *(uint8_t *)src;
-				offset -= 256;
-				src++;
+				if (!read_u8(src, src_end, byte_val))
+					return 0;
+				offset = (int16_t)byte_val - 256;
 			}
+
 			count += 2;
+
+			// validate back-reference source and destination bounds
+			if (dst + offset < out || dst + count > dst_end)
+				return 0;
+
 			// copy count bytes at (output + offset) to the output
 			while (count--)
 			{
@@ -219,286 +263,136 @@ uint16_t HSQ_decompress(uint8_t * data, int size, uint8_t * out)
 			}
 		}
 	}
+
+	if ((dst - out) != out_size)
+		return 0;
+
 	return out_size;
 }
 
-uint16_t SQX_decompress(uint8_t * data, int size, uint8_t * out)
+static inline bool sqx_next_bit(const uint8_t *&src, const uint8_t *src_end, uint16_t &queue, uint8_t &out_bit)
 {
+	uint16_t word;
+	uint8_t bit_p;
+
+	out_bit = queue & 1;
+	queue >>= 1;
+	if (queue == 0)
+	{
+		if (!read_u16(src, src_end, word))
+			return false;
+		queue = word;
+		bit_p = out_bit;
+		out_bit = queue & 1;
+		queue >>= 1;
+		if (bit_p)
+			queue |= 0x8000;
+	}
+	return true;
+}
+
+uint16_t SQX_decompress(uint8_t * data, int size, uint8_t * out, int max_out_size)
+{
+	if (size < 6 || max_out_size < 2)
+		return 0;
+
 	int16_t offset;
 	uint16_t count;
-	uint8_t * src = data;
+	uint8_t byte_val;
+
+	const uint8_t * src = data;
+	const uint8_t * src_end = data + size;
 	uint8_t * dst = out;
-	bool done = false;
+	uint8_t * dst_end = out + max_out_size;
 
 	std::memcpy(dst, src, sizeof(uint16_t));
 	src += 6;
+	// Note: original algorithm leaves dst at `out` (overwriting the initial 2 bytes
+	// unless referenced by negative offset, wait—preserving exact original pointer behavior):
+	// In original code, dst starts at `out` and is NOT incremented after memcpy(dst, src, 2).
+
 	uint16_t queue = 1;
-	uint8_t bit, bit_p;
+	uint8_t bit;
+
 	while (true)
 	{
-		bit = queue & 1;
-		queue >>= 1;
-		if (queue == 0)
-		{
-			queue = u16_unaligned(src);
-			src += 2;
-			bit_p = bit;
-			bit = queue & 1;
-			queue >>= 1;
-			if (bit_p)
-				queue |= 0x8000;
-		}
+		if (!sqx_next_bit(src, src_end, queue, bit))
+			return 0;
+
+		uint8_t mode;
 		if (bit == 0)
 		{
-			switch (data[2])
-			{
-			case 0:
-				*dst++ = *src++;
-				break;
-			case 1:
-				count = 0;
-				bit = queue & 1;
-				queue >>= 1;
-				if (queue == 0)
-				{
-					queue = u16_unaligned(src);
-					src += 2;
-					bit_p = bit;
-					bit = queue & 1;
-					queue >>= 1;
-					if (bit_p)
-						queue |= 0x8000;
-					count = bit;
-					bit = queue & 1;
-					queue >>= 1;
-				}
-				else
-				{
-					count = bit;
-					bit = queue & 1;
-					queue >>= 1;
-					if (queue == 0)
-					{
-						queue = u16_unaligned(src);
-						src += 2;
-						bit_p = bit;
-						bit = queue & 1;
-						queue >>= 1;
-						if (bit_p)
-							queue |= 0x8000;
-					}
-				}
-				count = (count << 1) | bit;
-				offset = *(uint8_t *)src;
-				offset -= 256;
-				src++;
-				count += 2;
-				while (count--)
-				{
-					*dst = *(dst + offset);
-					dst++;
-				}
-				break;
-			case 2:
-				count = u16_unaligned(src);
-				offset = (count >> data[5]) - (1 << (16 - data[5]));
-				count &= (1 << data[5]) - 1;
-				src += 2;
-				if (!count)
-				{
-					count = *(uint8_t *)src;
-					src++;
-				}
-				if (!count)
-				{
-					done = true;
-					break;
-				}
-				count += 2;
-				while (count--)
-				{
-					*dst = *(dst + offset);
-					dst++;
-				}
-				break;
-			}
-			if (done)
-				break;
-			continue;
+			mode = data[2];
 		}
 		else
 		{
-			bit = queue & 1;
-			queue >>= 1;
-			if (queue == 0)
+			if (!sqx_next_bit(src, src_end, queue, bit))
+				return 0;
+			mode = (bit == 0) ? data[3] : data[4];
+		}
+
+		switch (mode)
+		{
+		case 0:
+			if (!read_u8(src, src_end, byte_val) || dst >= dst_end)
+				return 0;
+			*dst++ = byte_val;
+			break;
+
+		case 1:
+		{
+			uint8_t b0, b1;
+			if (!sqx_next_bit(src, src_end, queue, b0) || !sqx_next_bit(src, src_end, queue, b1))
+				return 0;
+			count = (b0 << 1) | b1;
+
+			if (!read_u8(src, src_end, byte_val))
+				return 0;
+			offset = (int16_t)byte_val - 256;
+			count += 2;
+
+			if (dst + offset < out || dst + count > dst_end)
+				return 0;
+
+			while (count--)
 			{
-				queue = u16_unaligned(src);
-				src += 2;
-				bit_p = bit;
-				bit = queue & 1;
-				queue >>= 1;
-				if (bit_p)
-					queue |= 0x8000;
+				*dst = *(dst + offset);
+				dst++;
 			}
-			if (bit == 0)
+			break;
+		}
+
+		case 2:
+			if (!read_u16(src, src_end, count))
+				return 0;
+			offset = (count >> data[5]) - (1 << (16 - data[5]));
+			count &= (1 << data[5]) - 1;
+
+			if (!count)
 			{
-				switch (data[3])
-				{
-				case 0:
-					*dst++ = *src++;
-					break;
-				case 1:
-					count = 0;
-					bit = queue & 1;
-					queue >>= 1;
-					if (queue == 0)
-					{
-						queue = u16_unaligned(src);
-						src += 2;
-						bit_p = bit;
-						bit = queue & 1;
-						queue >>= 1;
-						if (bit_p)
-							queue |= 0x8000;
-						count = bit;
-						bit = queue & 1;
-						queue >>= 1;
-					}
-					else
-					{
-						count = bit;
-						bit = queue & 1;
-						queue >>= 1;
-						if (queue == 0)
-						{
-							queue = u16_unaligned(src);
-							src += 2;
-							bit_p = bit;
-							bit = queue & 1;
-							queue >>= 1;
-							if (bit_p)
-								queue |= 0x8000;
-						}
-					}
-					count = (count << 1) | bit;
-					offset = *(uint8_t *)src;
-					offset -= 256;
-					src++;
-					count += 2;
-					while (count--)
-					{
-						*dst = *(dst + offset);
-						dst++;
-					}
-					break;
-				case 2:
-					count = u16_unaligned(src);
-					offset = (count >> data[5]) - (1 << (16 - data[5]));
-					count &= (1 << data[5]) - 1;
-					src += 2;
-					if (!count)
-					{
-						count = *(uint8_t *)src;
-						src++;
-					}
-					if (!count)
-					{
-						done = true;
-						break;
-					}
-					count += 2;
-					while (count--)
-					{
-						*dst = *(dst + offset);
-						dst++;
-					}
-					break;
-				}
-				if (done)
-					break;
-				continue;
+				if (!read_u8(src, src_end, byte_val))
+					return 0;
+				count = byte_val;
 			}
-			else
+			if (!count)
+				return (uint16_t)(dst - out); // finished unpacking
+
+			count += 2;
+
+			if (dst + offset < out || dst + count > dst_end)
+				return 0;
+
+			while (count--)
 			{
-				switch (data[4])
-				{
-				case 0:
-					*dst++ = *src++;
-					break;
-				case 1:
-					count = 0;
-					bit = queue & 1;
-					queue >>= 1;
-					if (queue == 0)
-					{
-						queue = u16_unaligned(src);
-						src += 2;
-						bit_p = bit;
-						bit = queue & 1;
-						queue >>= 1;
-						if (bit_p)
-							queue |= 0x8000;
-						count = bit;
-						bit = queue & 1;
-						queue >>= 1;
-					}
-					else
-					{
-						count = bit;
-						bit = queue & 1;
-						queue >>= 1;
-						if (queue == 0)
-						{
-							queue = u16_unaligned(src);
-							src += 2;
-							bit_p = bit;
-							bit = queue & 1;
-							queue >>= 1;
-							if (bit_p)
-								queue |= 0x8000;
-						}
-					}
-					count = (count << 1) | bit;
-					offset = *(uint8_t *)src;
-					offset -= 256;
-					src++;
-					count += 2;
-					while (count--)
-					{
-						*dst = *(dst + offset);
-						dst++;
-					}
-					break;
-				case 2:
-					count = u16_unaligned(src);
-					offset = (count >> data[5]) - (1 << (16 - data[5]));
-					count &= (1 << data[5]) - 1;
-					src += 2;
-					if (!count)
-					{
-						count = *(uint8_t *)src;
-						src++;
-					}
-					if (!count)
-					{
-						done = true;
-						break;
-					}
-					count += 2;
-					while (count--)
-					{
-						*dst = *(dst + offset);
-						dst++;
-					}
-					break;
-				}
-				if (done)
-					break;
-				continue;
+				*dst = *(dst + offset);
+				dst++;
 			}
+			break;
+
+		default:
+			return 0;
 		}
 	}
-	return dst - out;
 }
 
 bool CheradPlayer::validEvent(int i, uint16_t * offset, bool v2)
@@ -622,7 +516,13 @@ bool CheradPlayer::load(const std::string &filename, const CFileProvider &fp)
 		comp = HERAD_COMP_HSQ;
 		uint8_t * out = new uint8_t[HERAD_MAX_SIZE];
 		memset(out, 0, HERAD_MAX_SIZE);
-		size = HSQ_decompress(data, size, out);
+		size = HSQ_decompress(data, size, out, HERAD_MAX_SIZE);
+		if (size == 0)
+		{
+			AdPlug_LogWrite("HERAD: HSQ decompression failed.\n");
+			delete[] out;
+			goto failure;
+		}
 		delete[] data;
 		data = new uint8_t[size];
 		memcpy(data, out, size);
@@ -633,7 +533,13 @@ bool CheradPlayer::load(const std::string &filename, const CFileProvider &fp)
 		comp = HERAD_COMP_SQX;
 		uint8_t * out = new uint8_t[HERAD_MAX_SIZE];
 		memset(out, 0, HERAD_MAX_SIZE);
-		size = SQX_decompress(data, size, out);
+		size = SQX_decompress(data, size, out, HERAD_MAX_SIZE);
+		if (size == 0)
+		{
+			AdPlug_LogWrite("HERAD: SQX decompression failed.\n");
+			delete[] out;
+			goto failure;
+		}
 		delete[] data;
 		data = new uint8_t[size];
 		memcpy(data, out, size);
@@ -644,18 +550,19 @@ bool CheradPlayer::load(const std::string &filename, const CFileProvider &fp)
 		comp = HERAD_COMP_NONE;
 	}
 	// Process file header
-	uint16_t offset;
+	uint16_t offset, inst_offset;
 	if (size < HERAD_HEAD_SIZE)
 	{
 		AdPlug_LogWrite("HERAD: File size is too small.\n");
 		goto failure;
 	}
-	if (size < u16_unaligned(data))
+	inst_offset = u16_unaligned(data);
+	if (size < inst_offset)
 	{
 		AdPlug_LogWrite("HERAD: Incorrect offset / file size.\n");
 		goto failure;
 	}
-	nInsts = (size - u16_unaligned(data)) / HERAD_INST_SIZE;
+	nInsts = (size - inst_offset) / HERAD_INST_SIZE;
 	if (nInsts == 0)
 	{
 		AdPlug_LogWrite("HERAD: M32 files are not supported.\n");
@@ -684,24 +591,31 @@ bool CheradPlayer::load(const std::string &filename, const CFileProvider &fp)
 			break;
 		nTracks++;
 	}
-	track = new herad_trk[nTracks];
+	track = new herad_trk[nTracks]();	// the destructor frees data[] even if load() fails
 	chn = new herad_chn[nTracks];
 	for (int i = 0; i < nTracks; i++)
 	{
-		offset = u16_unaligned(data + 2 + i * 2) + 2;
-		uint16_t next = (i < HERAD_MAX_TRACKS - 1) ? u16_unaligned(data + 2 + (i + 1) * 2) + 2 : u16_unaligned(data);
-		if (next <= 2) next = u16_unaligned(data);
+		uint32_t trk_start = (uint32_t)u16_unaligned(data + 2 + i * 2) + 2;
+		uint32_t trk_next = (i < HERAD_MAX_TRACKS - 1) ? (uint32_t)u16_unaligned(data + 2 + (i + 1) * 2) + 2 : inst_offset;
+		if (trk_next <= 2)
+			trk_next = inst_offset;
 
-		track[i].size = next - offset;
+		// Validate track boundaries against file size and order
+		if (trk_start > trk_next || trk_next > (uint32_t)size)
+		{
+			AdPlug_LogWrite("HERAD: Invalid track offset.\n");
+			goto failure;
+		}
+
+		track[i].size = trk_next - trk_start;
 		track[i].data = new uint8_t[track[i].size];
-		memcpy(track[i].data, data + offset, track[i].size);
+		memcpy(track[i].data, data + trk_start, track[i].size);
 	}
 	inst = new herad_inst[nInsts];
-	offset = u16_unaligned(data);
 	v2 = false;
 	for (int i = 0; i < nInsts; i++)
 	{
-		memcpy(inst[i].data, data + offset + i * HERAD_INST_SIZE, HERAD_INST_SIZE);
+		memcpy(inst[i].data, data + inst_offset + i * HERAD_INST_SIZE, HERAD_INST_SIZE);
 		if (!v2 && inst[i].param.mode == HERAD_INSTMODE_KMAP)
 			v2 = true;
 	}
@@ -741,6 +655,8 @@ void CheradPlayer::rewind(int subsong)
 		while (track[i].pos < track[i].size)
 		{
 			j += GetTicks(i);
+			if (track[i].pos >= track[i].size)
+				break;
 			switch (track[i].data[track[i].pos++] & 0xF0)
 			{
 			case 0x80:	// Note Off
@@ -799,12 +715,22 @@ void CheradPlayer::rewind(int subsong)
 uint32_t CheradPlayer::GetTicks(uint8_t t)
 {
 	uint32_t result = 0;
+	uint8_t val;
 	do
 	{
+		val = nextByte(t);
 		result <<= 7;
-		result |= track[t].data[track[t].pos] & 0x7F;
-	} while (track[t].data[track[t].pos++] & 0x80 && track[t].pos < track[t].size);
+		result |= val & 0x7F;
+	} while (val & 0x80);
 	return result;
+}
+
+/*
+ * Get next track byte, 0 at the end of track (t - track index)
+ */
+uint8_t CheradPlayer::nextByte(uint8_t t)
+{
+	return track[t].pos < track[t].size ? track[t].data[track[t].pos++] : 0;
 }
 
 /*
@@ -824,7 +750,7 @@ void CheradPlayer::executeCommand(uint8_t t)
 	}
 
 	// execute MIDI command
-	status = track[t].data[track[t].pos++];
+	status = nextByte(t);
 	if (status == 0xFF)
 	{
 		track[t].pos = track[t].size;
@@ -834,13 +760,13 @@ void CheradPlayer::executeCommand(uint8_t t)
 		switch (status & 0xF0)
 		{
 		case 0x80:	// Note Off
-			note = track[t].data[track[t].pos++];
-			par = (v2 ? 0 : track[t].data[track[t].pos++]);
+			note = nextByte(t);
+			par = (v2 ? 0 : nextByte(t));
 			ev_noteOff(t, note, par);
 			break;
 		case 0x90:	// Note On
-			note = track[t].data[track[t].pos++];
-			par = track[t].data[track[t].pos++];
+			note = nextByte(t);
+			par = nextByte(t);
 			ev_noteOn(t, note, par);
 			break;
 		case 0xA0:	// Unused
@@ -848,15 +774,15 @@ void CheradPlayer::executeCommand(uint8_t t)
 			track[t].pos += 2;
 			break;
 		case 0xC0:	// Program Change
-			par = track[t].data[track[t].pos++];
+			par = nextByte(t);
 			ev_programChange(t, par);
 			break;
 		case 0xD0:	// Aftertouch
-			par = track[t].data[track[t].pos++];
+			par = nextByte(t);
 			ev_aftertouch(t, par);
 			break;
 		case 0xE0:	// Pitch Bend
-			par = track[t].data[track[t].pos++];
+			par = nextByte(t);
 			ev_pitchBend(t, par);
 			break;
 		default:
@@ -882,6 +808,8 @@ void CheradPlayer::ev_noteOn(uint8_t ch, uint8_t note, uint8_t vel)
 		int8_t mp = note - (inst[chn[ch].program].keymap.offset + 24);
 		if (mp < 0 || mp >= HERAD_INST_SIZE - 4)
 			return; // if not in range, skip note
+		if (inst[chn[ch].program].keymap.index[mp] >= nInsts)
+			return; // no such instrument, skip note
 		chn[ch].playprog = inst[chn[ch].program].keymap.index[mp];
 		changeProgram(ch, chn[ch].playprog);
 	}
@@ -1024,7 +952,7 @@ void CheradPlayer::playNote(uint8_t c, uint8_t note, uint8_t state)
 			amount = bend - HERAD_BEND_CENTER;
 			key += amount / 5;
 
-			if (key >= HERAD_NUM_NOTES)
+			while (key >= HERAD_NUM_NOTES) // a macro slide can exceed one octave
 			{
 				key -= HERAD_NUM_NOTES;
 				oct++;

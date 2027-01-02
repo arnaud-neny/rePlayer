@@ -140,17 +140,18 @@ void CcoktelPlayer::executeCommand()
 	{
 		pos = size;
 	}
-	else if (status == COK_SET_MOD_TIMBRE)
+	else if (status >= COK_MODIFY_TIMBRE)
 	{
-		if (pos >= size)
+		if (status == COK_SET_MOD_TIMBRE)
 		{
-			pos = size; // protect against EOF
-			return;
+			if (pos >= size)
+			{
+				pos = size; // protect against EOF
+				return;
+			}
+			modifyTimbre = data[pos++];
 		}
-		modifyTimbre = data[pos++];
-	}
-	else if (status > COK_MODIFY_TIMBRE)
-	{
+
 		if (pos + 2 > size)
 		{
 			pos = size; // protect against EOF
@@ -287,7 +288,7 @@ bool CcoktelPlayer::update()
 	if (!counter)
 	{
 		ticks = data[pos++];
-		if (ticks & 0x80)
+		if ((ticks & 0x80) && pos < size)
 			ticks = ((ticks & ~0x80) << 8) | data[pos++];
 		if (ticks && !first_tick)
 		{

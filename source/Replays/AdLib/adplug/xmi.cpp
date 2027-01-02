@@ -107,22 +107,15 @@ const uint16_t CxmiPlayer::freq_table[192] = {
     0xFEAD, 0xFEAF
 };
 
-const uint8_t CxmiPlayer::note_octave[128] = {
-    0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,
-    2,2,2,2,3,3,3,3,3,3,3,3,3,3,3,3,3,4,4,4,4,4,4,4,4,4,4,5,5,5,5,5,5,5,
-    5,5,5,5,6,6,6,6,6,6,6,6,6,6,6,6,7,7,7,7,7,7,7,7,7,7,7
-};
-
-const uint8_t CxmiPlayer::note_halftone[128] = {
-    0,1,2,3,4,5,6,7,8,9,10,11,0,1,2,3,4,5,6,7,8,9,10,11,0,1,2,3,4,5,6,7,8,
-    9,10,11,0,1,2,3,4,5,6,7,8,9,10,11,0,1,2,3,4,5,6,7,8,9,10,11,0,1,2,3,4,5,
-    6,7,8,9,10,11,0,1,2,3,4,5,6,7,8,9,10,11,0,1,2,3,4,5,6,7,8,9,10,11
-};
-
 const uint8_t CxmiPlayer::note2_octave[96] = {
-    0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,
-    2,2,2,2,3,3,3,3,3,3,3,3,3,3,3,3,3,4,4,4,4,4,4,4,4,4,4,5,5,5,5,5,5,5,
-    5,5,5,5,6,6,6,6,6,6,6,6,6,6,6,6,7,7,7,7,7,7,7,7,7,7,7,7
+    0,0,0,0,0,0,0,0,0,0,0,0,
+    1,1,1,1,1,1,1,1,1,1,1,1,
+    2,2,2,2,2,2,2,2,2,2,2,2,
+    3,3,3,3,3,3,3,3,3,3,3,3,
+    4,4,4,4,4,4,4,4,4,4,4,4,
+    5,5,5,5,5,5,5,5,5,5,5,5,
+    6,6,6,6,6,6,6,6,6,6,6,6,
+    7,7,7,7,7,7,7,7,7,7,7,7
 };
 
 const uint8_t CxmiPlayer::note2_htone[96] = {
@@ -1088,6 +1081,7 @@ void CxmiPlayer::update_voice(int32_t slot) {
 void CxmiPlayer::update_priority() {
     int slot_cnt = 0;
     int high_unvoiced = -1;
+    uint32_t high_unvoiced_pri = 0;
     int low_voiced = -1;
     uint32_t low_voiced_pri = 0xFFFF;
     int low_4op = -1;
@@ -1109,7 +1103,10 @@ void CxmiPlayer::update_priority() {
         int vi = S_voice[si];
 
         if (vi < 0) {
-            if (pri > (uint32_t)high_unvoiced) high_unvoiced = si;
+            if (pri >= high_unvoiced_pri) {
+                high_unvoiced_pri = pri;
+                high_unvoiced = si;
+            }
         } else {
             if (op4_base[vi] && pri < low_4op_pri) {
                 low_4op_pri = pri;
@@ -1124,19 +1121,18 @@ void CxmiPlayer::update_priority() {
 
     if (high_unvoiced < 0 || low_voiced < 0) return;
 
-    int victim = low_voiced;
     int new_slot = high_unvoiced;
+    int victim = (S_type[new_slot] == XMI_OPL3_INST) ? low_4op : low_voiced;
+    if (victim < 0 || S_V_priority[victim] > high_unvoiced_pri) return;
+
     if (S_type[new_slot] == XMI_OPL3_INST) {
-        victim = low_4op;
-        if (S_type[victim] == XMI_OPL3_INST) {
-            int8_t alt_v = alt_voice[S_voice[victim]];
-            if (alt_v >= 0) {
-                for (int k = 0; k < XMI_NUM_SLOTS; k++) {
-                    if (S_status[k] == XMI_SLOT_FREE) continue;
-                    if (S_voice[k] != alt_v) continue;
-                    release_voice(k);
-                    break;
-                }
+        int8_t alt_v = alt_voice[S_voice[victim]];
+        if (alt_v >= 0) {
+            for (int k = 0; k < XMI_NUM_SLOTS; k++) {
+                if (S_status[k] == XMI_SLOT_FREE) continue;
+                if (S_voice[k] != alt_v) continue;
+                release_voice(k);
+                break;
             }
         }
     }
@@ -1163,7 +1159,7 @@ void CxmiPlayer::yamaha_note_on(uint32_t chan, uint32_t note, uint32_t vel) {
     if (note > 127) return;
 
     int timb_idx;
-    if (chan == 9) {
+    if (chan == ext_drum_ch) {
         timb_idx = RBS_timbres[note];
         if (timb_idx < 0) {
             uint16_t gnum = (0x7F << 8) | (note & 0x7F);
@@ -1192,12 +1188,12 @@ void CxmiPlayer::yamaha_note_on(uint32_t chan, uint32_t note, uint32_t vel) {
     S_keynum[slot] = (uint8_t)note;
 
     uint8_t transp = tptr[2];
-    if (chan != 9) {
+    if (chan != ext_drum_ch) {
         S_transpose[slot] = (int8_t)transp;
         S_note[slot] = (uint8_t)note;
     } else {
         S_transpose[slot] = 0;
-        S_note[slot] = (uint8_t)(note + transp);
+        S_note[slot] = transp;
     }
 
     uint8_t v = (uint8_t)(vel >> 3);
@@ -1255,7 +1251,12 @@ void CxmiPlayer::yamaha_controller(uint32_t chan, uint32_t ctrl, uint32_t val) {
                     if (S_channel[si] != chan) continue;
                     if (!S_sustain[si]) continue;
                     S_sustain[si] = 0;
-                    yamaha_note_off(chan, S_keynum[si]);
+                    if (S_type[si] == XMI_OPL3_INST || S_type[si] == XMI_BNK_INST) {
+                        release_voice(si);
+                        S_status[si] = XMI_SLOT_FREE;
+                    } else {
+                        S_duration[si] = 1;
+                    }
                 }
             }
             break;
@@ -1276,7 +1277,15 @@ void CxmiPlayer::yamaha_controller(uint32_t chan, uint32_t ctrl, uint32_t val) {
             for (int si = 0; si < XMI_NUM_SLOTS; si++) {
                 if (S_status[si] == XMI_SLOT_FREE) continue;
                 if (S_channel[si] != chan) continue;
-                if (S_sustain[si]) { S_sustain[si] = 0; yamaha_note_off(chan, S_keynum[si]); }
+                if (S_sustain[si]) {
+                    S_sustain[si] = 0;
+                    if (S_type[si] == XMI_OPL3_INST || S_type[si] == XMI_BNK_INST) {
+                        release_voice(si);
+                        S_status[si] = XMI_SLOT_FREE;
+                    } else {
+                        S_duration[si] = 1;
+                    }
+                }
             }
             for (int si = 0; si < XMI_NUM_SLOTS; si++) {
                 if (S_status[si] == XMI_SLOT_FREE) continue;
@@ -1554,7 +1563,7 @@ uint32_t CxmiPlayer::xmidi32_XMIDI_sysex() {
     const uint8_t *data_start = p + 1;
     const uint8_t *vln_ptr = data_start;
     uint32_t data_len = read_vln(&vln_ptr);
-    uint32_t total_len = (uint32_t)(vln_ptr - data_start) + data_len;
+    uint32_t total_len = (uint32_t)(vln_ptr - data_start) + data_len + 1;
 
     return total_len;
 }
@@ -1698,6 +1707,7 @@ bool CxmiPlayer::load(const std::string &filename, const CFileProvider &fp) {
         }
     }
 
+    ext_drum_ch = 9; /* support only MIDI channel 10 for drums for now */
     rewind(0);
     return true;
 }
@@ -1789,7 +1799,14 @@ bool CxmiPlayer::update() {
             goto next_event;
         }
 
-        if (ctrl == 0xA0 || ctrl == 0x90) {
+        if (ctrl == 0xA0) {
+            uint32_t phys_chan = seq.chan_map[log_chan];
+            send_MIDI_message(0xA0 | phys_chan, data1, data2);
+            seq.EVNT_ptr += 3;
+            goto next_event;
+        }
+
+        if (ctrl == 0x90) {
             uint32_t ev_size = xmidi32_XMIDI_note_on();
             seq.EVNT_ptr += ev_size;
             if (seq.status != SEQ_PLAYING) return false;
@@ -1858,12 +1875,12 @@ void CxmiPlayer::rewind(int subsong) {
     }
 
     /* default programs (matches xmidi32_globals.c prg_default[15]);
-     * channel 8 (0xFF) is percussion — no default program change */
+     * channel index 8 or 9 can be percussive, but don't hardcode it, set to 0 */
     static const uint8_t prg_default[15] = {
-        68, 48, 95, 78, 41, 3, 110, 122, 0xFF, 0, 0, 0, 0, 0, 0
+        68, 48, 95, 78, 41, 3, 110, 122, 0, 0, 0, 0, 0, 0, 0
     };
     for (uint32_t i = 0; i < 15; i++) {
-        if (prg_default[i] != 0xFF)
+        if (i != ext_drum_ch)
             yamaha_program_change(i, prg_default[i]);
     }
 

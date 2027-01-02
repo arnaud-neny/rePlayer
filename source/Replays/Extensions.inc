@@ -23,7 +23,7 @@ EXTENSION(med)          // OpenMPT & XMP & UADE: Octa-MED & VGMStream
 EXTENSION(mms)          // OpenMPT & UADE: MultiMedia_Sound
 EXTENSION(mt2)
 EXTENSION(mtm)          // OpenMPT & XMP
-EXTENSION(nst)			// OpenMPT & XMP & VGMStream
+EXTENSION(nst)          // OpenMPT & XMP & VGMStream
 EXTENSION(okt)          // OpenMPT & XMP & Nuade & UADE: Oktalyzer
 EXTENSION(plm)
 EXTENSION(psm)          // OpenMPT & XMP & ZXTune: Pro Sound Maker
@@ -53,8 +53,8 @@ EXTENSION(fmt)
 EXTENSION(mus)          // OpenMPT: ? & Sidplay: ? & Nuade & UADE: UFO & NEZplug: FAC SoundTracker & VGMStream: Krome MUSC
 EXTENSION(stx)          // OpenMPT & XMP & VGMStream
 EXTENSION(symmod)
-EXTENSION(smod)			// OpenMPT & Future Composer & Nuade & UADE
-EXTENSION(fc)			// OpenMPT & Future Composer & Nuade & UADE
+EXTENSION(smod)         // OpenMPT & Future Composer & Nuade & UADE
+EXTENSION(fc)           // OpenMPT & Future Composer & Nuade & UADE
 EXTENSION(bao)          // VGMStream
 EXTENSION(owp)          // VGMStream
 EXTENSION(v2m)
@@ -76,8 +76,8 @@ EXTENSION(mad)          // Adlib & VGMStream: Electronic Arts SCHl
 EXTENSION(ims)          // Adlib: Midi/IMS & XMP & UADE: ImagesMusicSystem
 EXTENSION(mdi)
 EXTENSION(mid)
-EXTENSION(sci)
-EXTENSION(laa)
+EXTENSION(sci)          // Adlib: Sierra SCI
+EXTENSION(laa)          // Adlib: LucasArts AdLib
 EXTENSION(mkj)
 EXTENSION(cff)
 EXTENSION(dmo)
@@ -121,7 +121,7 @@ EXTENSION(rmt)
 EXTENSION(tmc)
 EXTENSION(tm8)
 EXTENSION(tm2)
-EXTENSION(tfm)			// Furnace & Future Composer
+EXTENSION(tfm)          // Furnace & Future Composer
 EXTENSION(mp3)          // MP3 & VGMStream
 EXTENSION(flac)
 EXTENSION(ogg)
@@ -1022,8 +1022,8 @@ EXTENSION(ueopus)       // VGMStream
 EXTENSION(usm)          // VGMStream
 EXTENSION(wmw)          // VGMStream
 EXTENSION(xmi)          // Adlib: Miles Design eXtended MIDI
-EXTENSION(wm)			// Adlib: MusicV WM
-EXTENSION(fmk)			// Adlib: FM-Kingtracker
+EXTENSION(wm)           // Adlib: MusicV WM
+EXTENSION(fmk)          // Adlib: FM-Kingtracker
 EXTENSION(11k)          // VGMStream
 EXTENSION(cwv)          // VGMStream
 EXTENSION(gen)          // VGMStream
@@ -1034,3 +1034,4 @@ EXTENSION(ste)          // VGMStream
 EXTENSION(sp2)          // GME
 EXTENSION(yml)          // Sointu
 EXTENSION(json)         // Sointu
+EXTENSION(mix)          // Adlib: Adlib MIX Format

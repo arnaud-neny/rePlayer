@@ -200,7 +200,7 @@ private:
         {
             if (sens)
                 return strcmp(lhs, rhs) < 0;
-            return _stricmp(lhs, rhs) < 0;
+            return stricmp(lhs, rhs) < 0;
         }
     };
 

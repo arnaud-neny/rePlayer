@@ -160,12 +160,16 @@ CcomposerBackend::CcomposerBackend(Copl * const pNewOpl)
 //---------------------------------------------------------
 void CcomposerBackend::rewind(int subsong)
 {
-    mHalfToneOffset  = TInt16Vector(kNumPercussiveVoices, 0);
-    mVolumeCache     = TUInt8Vector(kNumPercussiveVoices, kMaxVolume);
-    mKSLTLCache      = TUInt8Vector(kNumPercussiveVoices, 0);
-    mNoteCache       = TUInt8Vector(kNumPercussiveVoices, 0);
-    mKOnOctFNumCache = TUInt8Vector(kNumMelodicVoices, 0);
-    mKeyOnCache      = TBoolVector(kNumPercussiveVoices, false);
+    mFNumFreqPtrList    = TUint16PtrVector(kNumPercussiveVoices, skFNumNotes[0]);
+    mHalfToneOffset     = TInt16Vector(kNumPercussiveVoices, 0);
+    mVolumeCache        = TUInt8Vector(kNumPercussiveVoices, kMaxVolume);
+    mKSLTLCache         = TUInt8Vector(kNumPercussiveVoices, 0);
+    mNoteCache          = TUInt8Vector(kNumPercussiveVoices, 0);
+    mKOnOctFNumCache    = TUInt8Vector(kNumMelodicVoices, 0);
+    mKeyOnCache         = TBoolVector(kNumPercussiveVoices, false);
+    mOldPitchBendLength = ~0;
+    mpOldFNumFreqPtr    = NULL;
+    mOldHalfToneOffset  = 0;
 
     opl->init();         // initialize to melodic by default
     opl->write(skOPL2_WaveCtrlBaseAddress, skOPL2_EnableWaveformSelectMask); // Enable waveform select
@@ -277,6 +281,12 @@ void CcomposerBackend::ChangePitch(int voice, uint16_t const pitchBend)
 
     if ((voice >= kBassDrumChannel) && mRhythmMode)
     {
+        return;
+    }
+
+    if (voice >= kNumMelodicVoices)
+    {
+        AdPlug_LogWrite ("COMPOSER: ChangePitch() voice %d >= %d\n", voice, kNumMelodicVoices);
         return;
     }
 
@@ -508,7 +518,7 @@ bool CcomposerBackend::load_bnk_info(binistream *f, SBnkHeader & header)
 
         if (!header.case_sensitive)
         {
-            if (!prev.empty() && _stricmp(prev.c_str(), instrument.name) > 0)
+            if (!prev.empty() && stricmp(prev.c_str(), instrument.name) > 0)
             {
                 header.case_sensitive = true;
             }
@@ -599,7 +609,7 @@ int CcomposerBackend::get_ins_index(std::string const & name) const
 {
     for (size_t index = 0; index < mInstrumentList.size(); ++index)
     {
-        if (_stricmp(mInstrumentList[index].name.c_str(), name.c_str()) == 0)
+        if (stricmp(mInstrumentList[index].name.c_str(), name.c_str()) == 0)
         {
             return index;
         }

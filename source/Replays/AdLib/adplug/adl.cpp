@@ -145,7 +145,7 @@ namespace Kyra {
 class AdLibDriver /* : public PCSoundDriver */ {
 public:
   // 	AdLibDriver(Audio::Mixer *mixer, int version);
-	AdLibDriver(Copl *opl);
+	AdLibDriver(Copl **opl);
 	~AdLibDriver() override;
 
 	void initDriver() override;
@@ -413,7 +413,7 @@ private:
 	uint8 _opExtraLevel2BD;
 
   // 	OPL::OPL *_adlib;
-	Copl *_opl;		// added in AdPlug
+	Copl **_opl;		// added in AdPlug
 
 	uint8 *_soundData;	// moved to parent class in scummvm
 	uint32 _soundDataSize;	// moved to parent class in scummvm
@@ -470,7 +470,7 @@ private:
 };
 
 //AdLibDriver::AdLibDriver(Audio::Mixer *mixer, int version) : PCSoundDriver() {
-AdLibDriver::AdLibDriver(Copl *newopl) :
+AdLibDriver::AdLibDriver(Copl **newopl) :
 	_opl(newopl), _soundData(0), _soundDataSize(0), _sfxPriority(0), _sfxVelocity(0), _numPrograms(0), _version(0)
 {
 	/*
@@ -924,15 +924,25 @@ void AdLibDriver::resetAdLibState() {
 	// Select FM music mode
 	writeOPL(0x08, 0x00);
 
-	// I would guess the main purpose of this is to turn off the rhythm,
-	// thus allowing us to use 9 melodic voices instead of 6.
+	// Turn off the rhythm mode
+	_vibratoAndAMDepthBits = 0;
+	_rhythmSectionBits = 0;
 	writeOPL(0xBD, 0x00);
 
+	// Reset rhythm section extra volume levels
+	_opExtraLevel1HH = _opExtraLevel2HH = 0;
+	_opExtraLevel1CY = _opExtraLevel2CY = 0;
+	_opExtraLevel2TT = _opExtraLevel1TT = 0;
+	_opExtraLevel1SD = _opExtraLevel2SD = 0;
+	_opExtraLevel1BD = _opExtraLevel2BD = 0;
+
+	_channels[9].opExtraLevel2 = 0;
 	initChannel(_channels[9]);
 	for (int loop = 8; loop >= 0; loop--) {
 		// Silence the channel
 		writeOPL(0x40 + _regOffset[loop], 0x3F);
 		writeOPL(0x43 + _regOffset[loop], 0x3F);
+		_channels[loop].opExtraLevel2 = 0; // Reset persistent volume attenuation
 		initChannel(_channels[loop]);
 	}
 }
@@ -942,7 +952,7 @@ void AdLibDriver::resetAdLibState() {
 
 void AdLibDriver::writeOPL(byte reg, byte val) {
   // 	_adlib->writeReg(reg, val);
-	_opl->write(reg, val);
+	(*_opl)->write(reg, val);
 }
 
 void AdLibDriver::initChannel(Channel &channel) {
@@ -2578,7 +2588,7 @@ CadlPlayer::CadlPlayer(Copl *newopl)
 
 	_driver = new AdLibDriver(mixer, _version);
 	*/
-	_driver = new AdLibDriver(newopl);
+	_driver = new AdLibDriver(&opl);
 	assert(_driver);
 }
 

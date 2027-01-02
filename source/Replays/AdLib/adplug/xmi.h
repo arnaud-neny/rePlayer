@@ -193,8 +193,6 @@ private:
 
     /* static tables */
     static const uint16_t freq_table[192];
-    static const uint8_t note_octave[128];
-    static const uint8_t note_halftone[128];
     static const uint8_t note2_octave[96];
     static const uint8_t note2_htone[96];
     static const uint8_t array0_init[258];
@@ -229,6 +227,7 @@ private:
     /* external GTL/OPL bank (SAMPLE.AD, SAMPLE.OPL, MIDPAK.AD, …) */
     uint8_t *ext_bank_data;
     uint32_t ext_bank_size;
+    uint8_t  ext_drum_ch;
 
     /* yamaha instance state */
     uint8_t *cache_mem;
