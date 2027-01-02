@@ -48,4 +48,13 @@ protected:
   float           xadplayer_getrefresh();
   std::string     xadplayer_gettype();
   unsigned int    xadplayer_getinstruments();
+
+  // rePlayer begin: patterns display
+public:
+  bool            getpatterninfo(PatternInfo &info);
+  void            getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
+
+protected:
+  unsigned char   played_row, played_order;
+  // rePlayer end
 };

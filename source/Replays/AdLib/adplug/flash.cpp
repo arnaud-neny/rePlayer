@@ -64,6 +64,10 @@ void CxadflashPlayer::xadplayer_rewind(int subsong)
 
   flash.order_pos = 0;
   flash.pattern_pos = 0;
+  // rePlayer begin: patterns display
+  played_row = 0;
+  played_order = 0;
+  // rePlayer end
 
   opl_write(0x08, 0x00);
   opl_write(0xBD, 0x00);
@@ -85,6 +89,10 @@ void CxadflashPlayer::xadplayer_update()
   const unsigned char *order = &tune[0x600];
   unsigned short event_pos = 0x633 + order[flash.order_pos] * 1152
                            + flash.pattern_pos * 18;
+  // rePlayer begin: patterns display
+  played_row = flash.pattern_pos;
+  played_order = flash.order_pos;
+  // rePlayer end
 
   for (int i = 0; i < 9; i++) {
     if (event_pos > tune_size - 2) {
@@ -184,6 +192,39 @@ void CxadflashPlayer::xadplayer_update()
     }
   }
 }
+
+// rePlayer begin: patterns display
+bool CxadflashPlayer::getpatterninfo(PatternInfo &info)
+{
+  info.channels = 9;
+  info.rows = 64;
+  info.row = played_row;
+  info.effects = 1;
+  info.volume = false;
+  return true;
+}
+
+void CxadflashPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
+{
+  if (row >= 64 || channel >= 9 || played_order > 0x33)
+    return;
+  const unsigned long pos = 0x633 + tune[0x600 + played_order] * 1152 + row * 18 + channel * 2;
+  if (pos + 2 > tune_size)
+    return;
+
+  const unsigned char b0 = tune[pos], b1 = tune[pos + 1];
+  if (b0 == 0x80) {			// Set Instrument
+    cell.instrument = b1;
+    return;
+  }
+  if (b0 == 0x7F)
+    cell.note = PatternCell::KeyOff;
+  else if (b0)
+    cell.note = (b0 - 1) & 0x7F;
+  if (b1)
+    cell.seteffect(0, "gpp.......vvv..g", b1 >> 4, '\x7f', b1);
+}
+// rePlayer end
 
 float CxadflashPlayer::xadplayer_getrefresh()
 {

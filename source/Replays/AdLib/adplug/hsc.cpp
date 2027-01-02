@@ -121,6 +121,11 @@ bool ChscPlayer::update()
   if (pattnr >= 50)
     goto skip_pattern_data;
 
+  // rePlayer begin: patterns display
+  played_row = pattpos;
+  played_pattern = pattnr;
+  // rePlayer end
+
   pattoff = pattpos*9;
   for (chan=0;chan<9;chan++) {			// handle all channels
     note = patterns[pattnr][pattoff].note;
@@ -262,6 +267,9 @@ void ChscPlayer::rewind(int subsong)
   // rewind HSC player
   pattpos = 0; songpos = 0; pattbreak = 0; speed = 2;
   del = 1; songend = 0; mode6 = 0; bd = 0; fadein = 0;
+  // rePlayer begin: patterns display
+  played_row = 0; played_pattern = song[0];
+  // rePlayer end
 
   opl->init();						// reset OPL chip
   opl->write(1,32); opl->write(8,128); opl->write(0xbd,0);
@@ -272,6 +280,39 @@ void ChscPlayer::rewind(int subsong)
   for(i=0;i<9;i++)
     setinstr((char) i,(char) i);	// init channels
 }
+
+// rePlayer begin: patterns display
+bool ChscPlayer::getpatterninfo(PatternInfo &info)
+{
+  info.channels = 9;
+  info.rows = 64;
+  info.row = played_row;
+  info.effects = 1;
+  info.volume = false;
+  return true;
+}
+
+void ChscPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
+{
+  if (played_pattern >= 50 || row >= 64 || channel >= 9)
+    return;
+
+  const hscnote &event = patterns[played_pattern][row * 9 + channel];
+  if (event.note & 128) {	// set instrument
+    cell.instrument = event.effect;
+    return;
+  }
+  if (event.note) {
+    int note = event.note - 1;
+    if (note == 0x7f - 1 || ((note / 12) & ~7))
+      cell.note = PatternCell::KeyOff;
+    else
+      cell.note = mtkmode && note ? note - 1 : note;
+  }
+  if (event.effect)
+    cell.seteffect(0, "gpp.......vvvg.g", event.effect >> 4, '\x7f', event.effect);
+}
+// rePlayer end
 
 unsigned int ChscPlayer::getpatterns()
 {

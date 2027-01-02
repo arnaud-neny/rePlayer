@@ -42,6 +42,11 @@ public:
 
     std::string gettype() { return std::string("Beni Tracker PIS module"); };
 
+    // rePlayer begin: patterns display
+    bool getpatterninfo(PatternInfo &info);
+    void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
+    // rePlayer end
+
 private:
     typedef struct {
         uint8_t mul1, mul2; // multiplier
@@ -94,6 +99,10 @@ private:
         int count;
         int position;
         int row;
+        // rePlayer begin: patterns display
+        int played_position;
+        int played_row;
+        // rePlayer end
         int position_jump;
         int pattern_break;
         int arpeggio_index;

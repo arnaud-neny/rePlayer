@@ -502,6 +502,11 @@ public:
     unsigned int getinstruments() { return instrinfo->count; }
     std::string getinstrument(unsigned int n) { return std::string(n < instrinfo->count ? songinfo->instr_names[n] : ""); }
 
+    // rePlayer begin: patterns display
+    bool getpatterninfo(PatternInfo &info);
+    void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
+    // rePlayer end
+
 private:
     uint8_t current_order = 0;
     uint8_t current_pattern = 0;
@@ -565,6 +570,10 @@ private:
     bool adsr_carrier[9]; // For importing from a2m v1234
 
     bool songend = false;
+    // rePlayer begin: patterns display
+    uint8_t played_pattern = 0;
+    uint8_t played_line = 0;
+    // rePlayer end
     int chip = 0;
 
     // Helpers for instruments

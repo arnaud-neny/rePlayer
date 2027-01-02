@@ -78,10 +78,17 @@ void CxadhypPlayer::xadplayer_rewind(int subsong)
     opl_write(hyp_adlib_registers[i], tune[6+i]);
 
   hyp.pointer = 0x69;
+  // rePlayer begin: patterns display
+  played_row = 0;
+  // rePlayer end
 }
 
 void CxadhypPlayer::xadplayer_update()
 {
+  // rePlayer begin: patterns display
+  played_row = (hyp.pointer - 0x69) / 12;
+  // rePlayer end
+
   for(int i=0; i<9; i++)
   {
     unsigned char event = tune[hyp.pointer++];
@@ -113,6 +120,31 @@ void CxadhypPlayer::xadplayer_update()
     plr.looping = 1;
   }
 }
+
+// rePlayer begin: patterns display
+bool CxadhypPlayer::getpatterninfo(PatternInfo &info)
+{
+  info.channels = 9;
+  info.rows = (tune_size - 9 - 0x69) / 12 + 1;
+  info.row = played_row;
+  info.effects = 0;
+  info.volume = false;
+  return true;
+}
+
+void CxadhypPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
+{
+  const unsigned long pos = 0x69 + row * 12 + channel;
+  if (channel >= 9 || pos >= tune_size)
+    return;
+
+  const unsigned char event = tune[pos];
+  if (event & 0x40)
+    cell.note = PatternCell::KeyOff;
+  else if (event & 0x3F)
+    cell.note = 2 * 12 + (event & 0x3F) - 1;	// the first note is C-2
+}
+// rePlayer end
 
 float CxadhypPlayer::xadplayer_getrefresh()
 {

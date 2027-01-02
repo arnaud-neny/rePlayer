@@ -91,6 +91,10 @@ void CxadratPlayer::xadplayer_rewind(int subsong)
   rat.order_pos = rat.hdr.order_start;
   rat.pattern_pos = 0;
   rat.volume = rat.hdr.volume;
+  // rePlayer begin: patterns display
+  played_row = 0;
+  played_pattern = rat.order[rat.order_pos];
+  // rePlayer end
 
   plr.speed = rat.hdr.speed;
 
@@ -146,6 +150,11 @@ void CxadratPlayer::xadplayer_update()
   unsigned char pattern = rat.order[rat.order_pos];
   if (pattern >= rat.hdr.numpat)
     goto bad_pattern;
+
+  // rePlayer begin: patterns display
+  played_row = rat.pattern_pos;
+  played_pattern = pattern;
+  // rePlayer end
 
   // process events
   for (int i = 0; i < rat.hdr.numchan; i++) {
@@ -279,6 +288,36 @@ void CxadratPlayer::xadplayer_update()
     }
   }
 }
+
+// rePlayer begin: patterns display
+bool CxadratPlayer::getpatterninfo(PatternInfo &info)
+{
+  info.channels = rat.hdr.numchan;
+  info.rows = 64;
+  info.row = played_row;
+  info.effects = 1;
+  info.volume = true;
+  return true;
+}
+
+void CxadratPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
+{
+  if (played_pattern >= rat.hdr.numpat || row >= 64 || channel >= rat.hdr.numchan)
+    return;
+
+  const rat_event &event = rat.tracks[played_pattern][row][channel];
+  if (event.note == 0xFE)
+    cell.note = PatternCell::KeyOff;
+  else if (event.note != 0xFF)
+    cell.note = (event.note >> 4) * 12 + (event.note & 15);
+  if (event.instrument != 0xFF && event.instrument)
+    cell.instrument = event.instrument;
+  if (event.volume != 0xFF)
+    cell.volume = event.volume;
+  if (event.fx != 0xFF && event.fx)
+    cell.seteffect(0, ".ggg", event.fx, PatternCell::getletter(event.fx), event.fxp);
+}
+// rePlayer end
 
 float CxadratPlayer::xadplayer_getrefresh()
 {

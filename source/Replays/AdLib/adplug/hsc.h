@@ -45,6 +45,11 @@ class ChscPlayer: public CPlayer
   unsigned int getspeed() { return speed; }
   unsigned int getinstruments();
 
+  // rePlayer begin: patterns display
+  bool getpatterninfo(PatternInfo &info);
+  void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
+  // rePlayer end
+
  protected:
   struct hscnote {
     unsigned char note, effect;
@@ -65,6 +70,9 @@ class ChscPlayer: public CPlayer
   unsigned int speed,del;
   unsigned char adl_freq[9];		// adlib frequency registers
   int mtkmode;				// flag: MPU-401 Trakker mode on/off
+  // rePlayer begin: patterns display
+  unsigned char played_row,played_pattern;
+  // rePlayer end
 
  private:
   void setfreq(unsigned char chan, unsigned short freq);

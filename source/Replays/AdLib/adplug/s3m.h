@@ -57,6 +57,11 @@ class Cs3mPlayer: public CPlayer
   std::string getinstrument(unsigned int n)
     { return std::string(inst[n].name); };
 
+  // rePlayer begin: patterns display
+  bool getpatterninfo(PatternInfo &info);
+  void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
+  // rePlayer end
+
  protected:
   struct s3mheader {
     char name[28];				// song name
@@ -89,6 +94,9 @@ class Cs3mPlayer: public CPlayer
   s3mheader header;
   unsigned char orders[256];
   unsigned char crow,ord,speed,tempo,del,songend,loopstart,loopcnt;
+  // rePlayer begin: patterns display
+  unsigned char played_row,played_pattern;
+  // rePlayer end
 
   size_t load_pattern(int pat, binistream *f, size_t length);
 

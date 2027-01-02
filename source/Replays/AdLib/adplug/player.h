@@ -78,6 +78,40 @@ public:
 	virtual std::string getinstrument(unsigned int n)	// returns n-th instrument name
 	  { return std::string(); }
 
+    // rePlayer begin: patterns display
+	struct PatternInfo
+	{
+		unsigned int	channels, rows;	// size of the current pattern
+		unsigned int	row;		// row being played
+		unsigned int	effects;	// number of effects per cell (0 to 2)
+		bool		volume;		// true when the cells have a volume
+	};
+	struct PatternCell
+	{
+		enum { None = -1, KeyOff = -2 };
+		enum EffectType { Other, Pitch, Volume, Global };
+
+		int		note = None;	// semitones from C-0
+		int		instrument = None;
+		int		volume = None;
+		struct
+		{
+			char		text[4] = {};	// empty when there is no effect
+			EffectType	type = Other;
+		} effects[2];
+
+		// types has one character per command: p(itch), v(olume), g(lobal) or anything else
+		void seteffect(int n, const char *types, unsigned int command, char letter, unsigned int param);
+		// 0-9 then A-Z
+		static char getletter(unsigned int command)
+		  { return char(command < 10 ? '0' + command : command < 36 ? 'A' + command - 10 : '?'); }
+	};
+	virtual bool getpatterninfo(PatternInfo &info)	// returns false when the player has no patterns
+	  { return false; }
+	virtual void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
+	  {}
+    // rePlayer end
+
     // rePlayer begin: save the factory player desc
     const class CPlayerDesc* player_desc = nullptr;
     // rePlayer end

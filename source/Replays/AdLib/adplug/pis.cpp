@@ -75,6 +75,10 @@ void CpisPlayer::replay_frame_routine() {
         replay_state.count++;
         if (replay_state.count >= replay_state.speed) {
 
+            // rePlayer begin: patterns display
+            replay_state.played_position = replay_state.position;
+            replay_state.played_row = replay_state.row;
+            // rePlayer end
             unpack_row();
 
             for (int v = 0; v < 9; v++) {
@@ -727,6 +731,39 @@ void CpisPlayer::rewind(int subsong) {
     opl->write(1, 0x20); // enable waveform control
     is_playing = 1;
 }
+
+// rePlayer begin: patterns display
+bool CpisPlayer::getpatterninfo(PatternInfo &info) {
+    info.channels = 9;
+    info.rows = 64;
+    info.row = replay_state.played_row;
+    info.effects = 1;
+    info.volume = false;
+    return true;
+}
+
+void CpisPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell) {
+    if (replay_state.played_position >= 256 || row >= 64 || channel >= 9) {
+        return;
+    }
+    const int pattern_index = module.order[replay_state.played_position][channel];
+    if (pattern_index >= 128) {
+        return;
+    }
+
+    const uint32_t packed = module.pattern[pattern_index][row];
+    const int note = (packed >> 20) & 15, instrument = (packed >> 12) & 31, effect = packed & 0xfff;
+    if (note < 12) {
+        cell.note = ((packed >> 17) & 7) * 12 + note;
+    }
+    if (instrument) {
+        cell.instrument = instrument;
+    }
+    if (effect) {
+        cell.seteffect(0, "pppp......vgvg.g", effect >> 8, PatternCell::getletter(effect >> 8), effect);
+    }
+}
+// rePlayer end
 
 float CpisPlayer::getrefresh() {
     return 50.0f;

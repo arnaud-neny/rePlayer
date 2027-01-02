@@ -52,7 +52,9 @@ class CSurroundopl: public Copl
 {
 	private:
 		COPLprops oplA, oplB;
-		short bufsize;
+		// rePlayer begin: short overflows from 16384 samples
+		int bufsize;
+		// rePlayer end
 		short *lbuf, *rbuf;
 		bool output16bit;
 		uint8_t iFMReg[2][256];

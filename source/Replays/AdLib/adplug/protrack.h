@@ -47,6 +47,11 @@ public:
   unsigned int getspeed()
     { return speed; }
 
+  // rePlayer begin: patterns display
+  bool getpatterninfo(PatternInfo &info);
+  void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
+  // rePlayer end
+
  protected:
   enum Flags {
     Standard = 0,
@@ -96,6 +101,9 @@ public:
   unsigned char speed, del, songend, regbd;
   unsigned short rows, notetable[12];
   unsigned long rw, ord, nrows, npats, nchans;
+  // rePlayer begin: patterns display
+  unsigned long played_row, played_pattern;
+  // rePlayer end
 
   void setvolume(unsigned char chan);
   void setvolume_alt(unsigned char chan);

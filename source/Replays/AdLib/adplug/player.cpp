@@ -19,6 +19,9 @@
  * player.cpp - Replayer base class, by Simon Peter <dn.tlp@gmx.net>
  */
 
+// rePlayer begin: patterns display
+#include <cstring>
+// rePlayer end
 #include "player.h"
 #include "adplug.h"
 #include "silentopl.h"
@@ -59,6 +62,25 @@ unsigned long CPlayer::songlength(int subsong)
   opl = saveopl;
   return (unsigned long)slength;
 }
+
+// rePlayer begin: patterns display
+void CPlayer::PatternCell::seteffect(int n, const char *types, unsigned int command, char letter, unsigned int param)
+{
+  static const char hex[] = "0123456789ABCDEF";
+
+  effects[n].text[0] = letter;
+  effects[n].text[1] = hex[(param >> 4) & 15];
+  effects[n].text[2] = hex[param & 15];
+  effects[n].text[3] = 0;
+
+  switch (command < strlen(types) ? types[command] : '.') {
+  case 'p': effects[n].type = Pitch; break;
+  case 'v': effects[n].type = Volume; break;
+  case 'g': effects[n].type = Global; break;
+  default: effects[n].type = Other;
+  }
+}
+// rePlayer end
 
 void CPlayer::seek(unsigned long ms)
 {

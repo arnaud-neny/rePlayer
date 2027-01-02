@@ -36,6 +36,11 @@ public:
 
   std::string gettype() { return std::string("eXtra Simple Music"); }
 
+  // rePlayer begin: patterns display
+  bool getpatterninfo(PatternInfo &info);
+  void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
+  // rePlayer end
+
 private:
   unsigned short	songlen;
   char			*music;

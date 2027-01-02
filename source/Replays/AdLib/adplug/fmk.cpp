@@ -865,6 +865,10 @@ bool CfmkPlayer::update()
         // rePlayer begin: notify the backward jumps
         m_row_order = m_pos_order;
         // rePlayer end
+        // rePlayer begin: patterns display
+        m_played_row = m_row;
+        m_played_pattern = m_cur_pattern;
+        // rePlayer end
         load_row_cells();
         handle_row();
         advance_row();
@@ -944,7 +948,43 @@ void CfmkPlayer::rewind(int)
 
     m_cur_pattern = (m_order_len > 0) ? m_order[0] : 0;
     decompress_pattern(m_cur_pattern);
+    // rePlayer begin: patterns display
+    m_played_row = 0;
+    m_played_pattern = m_cur_pattern;
+    // rePlayer end
 }
+
+// rePlayer begin: patterns display
+bool CfmkPlayer::getpatterninfo(PatternInfo &info)
+{
+    info.channels = FMK_MAX_CH;
+    info.rows = FMK_MAX_ROWS;
+    info.row = m_played_row;
+    info.effects = 1;
+    info.volume = true;
+    return true;
+}
+
+void CfmkPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
+{
+    uint8_t opl_ch, is4op, is4op_main;
+    if (m_played_pattern >= FMK_MAX_PATTERNS || !m_pat_loaded[m_played_pattern] || row >= FMK_MAX_ROWS ||
+        channel >= FMK_MAX_CH || !track_to_chan(channel, &opl_ch, &is4op, &is4op_main))
+        return;
+
+    const uint8_t *cl = &m_pat_cache[m_played_pattern][row][channel * 6];
+    if (cl[0] == 0xFE)
+        cell.note = PatternCell::KeyOff;
+    else if (cl[0] < 0xFD)
+        cell.note = ((cl[0] >> 4) & 7) * 12 + (cl[0] & 15) - 1;	// 1 is C
+    if (cl[1] < 0xFD)
+        cell.instrument = cl[1];
+    if (cl[2] < 0x40)
+        cell.volume = 63 - cl[2];
+    if (cl[3])
+        cell.seteffect(0, ".ggvvpppp.pvvv..g.v.vv", cl[3], char('@' + cl[3]), cl[4]);
+}
+// rePlayer end
 
 /* Program the OPL exactly as FMKING does at song load. */
 void CfmkPlayer::opl_init()

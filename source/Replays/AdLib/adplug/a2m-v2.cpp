@@ -103,6 +103,11 @@ void Ca2mv2Player::rewind(int subsong)
     songend = false;
     set_current_order(0);
 
+    // rePlayer begin: patterns display
+    played_pattern = songinfo->pattern_order[current_order] & 0x7f;
+    played_line = 0;
+    // rePlayer end
+
     if ((songinfo->pattern_order[current_order] > 0x7f))
         return;
 
@@ -2147,6 +2152,41 @@ void Ca2mv2Player::new_process_note(tADTRACK2_EVENT *event, int chan)
     }
 }
 
+// rePlayer begin: patterns display
+bool Ca2mv2Player::getpatterninfo(PatternInfo &info)
+{
+    info.channels = eventsinfo->channels;
+    info.rows = eventsinfo->rows;
+    info.row = played_line;
+    info.effects = ffver < 9 ? 1 : 2;
+    info.volume = false;
+    return true;
+}
+
+void Ca2mv2Player::getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
+{
+    if (!eventsinfo->events || (int)row >= eventsinfo->rows || (int)channel >= eventsinfo->channels)
+        return;
+
+    const tADTRACK2_EVENT *event = get_event_p(played_pattern, channel, row);
+    if (event->note == 0xff)
+        cell.note = PatternCell::KeyOff;
+    else if (event->note > fixed_note_flag)
+        cell.note = event->note - fixed_note_flag - 1;
+    else if (event->note)
+        cell.note = (event->note & ~keyoff_flag) - 1;
+    if (event->instr_def)
+        cell.instrument = event->instr_def;
+    for (int slot = 0; slot < 2; slot++) {
+        static const char letters[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ&%!@=#$~^`><><";
+        const uint8_t def = event->eff[slot].def, val = event->eff[slot].val;
+        if (def || val)
+            cell.seteffect(slot, "pppppvvppvvgvgggvvv.v.vvvv.vvvvvvvv..g..v.ppvggggg", def,
+                def < sizeof(letters) - 1 ? letters[def] : '?', val);
+    }
+}
+// rePlayer end
+
 void Ca2mv2Player::play_line()
 {
     /* Align with a2player.pas play_line:
@@ -2160,6 +2200,11 @@ void Ca2mv2Player::play_line()
      * - Final pass: new_process_note + swap macros + update_fine_effects per channel. */
     tADTRACK2_EVENT events[20];
     tADTRACK2_EVENT *event;
+
+    // rePlayer begin: patterns display
+    played_pattern = current_pattern;
+    played_line = current_line;
+    // rePlayer end
 
     assert((int)songinfo->nm_tracks <= 20);
 
@@ -3525,6 +3570,10 @@ void Ca2mv2Player::a2t_stop()
     current_order = 0;
     current_pattern = 0;
     current_line = 0;
+    // rePlayer begin: patterns display
+    played_pattern = 0;
+    played_line = 0;
+    // rePlayer end
     playback_speed_shift = 0;
 
     for (int i = 0; i < 20; i++)

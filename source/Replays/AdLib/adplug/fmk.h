@@ -64,6 +64,11 @@ public:
     unsigned int getrow() { return m_row; }
     unsigned int getspeed() { return m_speed; }
 
+    // rePlayer begin: patterns display
+    bool getpatterninfo(PatternInfo &info);
+    void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
+    // rePlayer end
+
 protected:
     static const unsigned int FMK_MAX_TRACKS = 20;
     static const unsigned int FMK_MAX_INSTRS = 99;
@@ -218,6 +223,10 @@ private:
     // rePlayer begin: notify the backward jumps
     uint8_t   m_song_loop = 0;
     int       m_row_order = 0;	// order of the row being played
+    // rePlayer end
+    // rePlayer begin: patterns display
+    uint8_t   m_played_row = 0;
+    uint8_t   m_played_pattern = 0;
     // rePlayer end
 };
 

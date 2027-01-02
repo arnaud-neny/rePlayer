@@ -50,4 +50,13 @@ protected:
 private:
   static const unsigned char hyp_adlib_registers[99];
   static const unsigned short hyp_notes[73];
+
+  // rePlayer begin: patterns display
+public:
+  bool            getpatterninfo(PatternInfo &info);
+  void            getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
+
+private:
+  unsigned short  played_row;
+  // rePlayer end
 };

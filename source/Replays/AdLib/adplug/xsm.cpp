@@ -122,6 +122,30 @@ void CxsmPlayer::rewind(int subsong)
   }
 }
 
+// rePlayer begin: patterns display
+bool CxsmPlayer::getpatterninfo(PatternInfo &info)
+{
+  info.channels = 9;
+  info.rows = songlen;
+  info.row = last;
+  info.effects = 0;
+  info.volume = false;
+  return true;
+}
+
+void CxsmPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
+{
+  if(row >= songlen || channel >= 9)
+    return;
+
+  // notes are held until they change
+  unsigned char note = music[row * 9 + channel];
+  unsigned char previous = row ? music[(row - 1) * 9 + channel] : 0;
+  if(note != previous)
+    cell.note = note ? note : PatternCell::KeyOff;
+}
+// rePlayer end
+
 float CxsmPlayer::getrefresh()
 {
   return 5.0f;

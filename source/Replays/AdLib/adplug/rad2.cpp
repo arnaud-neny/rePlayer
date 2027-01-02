@@ -543,6 +543,11 @@ public:
 	void                SetMasterVolume(int vol) { MasterVol = vol; }
 	int                 GetMasterVolume() const { return MasterVol; }
 	int                 GetSpeed() const { return Speed; }
+	// rePlayer begin: patterns display
+	int                 GetPlayedLine() const { return PlayedLine; }
+	uint8_t *           GetPlayedTrack() const { return PlayedTrack; }
+	void                UnpackTrack(uint8_t *trk, CPlayer::PatternCell (*cells)[kChannels]);
+	// rePlayer end
 
 private:
 	bool                UnpackNote(uint8_t *&s, uint8_t &last_instrument);
@@ -599,6 +604,11 @@ private:
 	uint8_t             MasterVol;
 	int8_t              LineJump;
 	uint8_t             OPL3Regs[512];
+	// rePlayer begin: patterns display
+	uint8_t *           TrackStart = 0;		// start of Track
+	uint8_t *           PlayedTrack = 0;	// start of the track being played
+	uint8_t             PlayedLine = 0;
+	// rePlayer end
 
 	// Values exported by UnpackNote()
 	int8_t              NoteNum;
@@ -914,6 +924,10 @@ void RADPlayer::Stop() {
 	Order = 0;
 	Track = GetTrack();
 	Line = 0;
+	// rePlayer begin: patterns display
+	PlayedTrack = TrackStart;
+	PlayedLine = 0;
+	// rePlayer end
 	Entrances = 0;
 	MasterVol = 64;
 
@@ -1077,6 +1091,10 @@ uint8_t *RADPlayer::GetTrack() {
 	}
 #endif
 
+	// rePlayer begin: patterns display
+	TrackStart = Tracks[track_num];
+	// rePlayer end
+
 	return Tracks[track_num];
 }
 
@@ -1131,6 +1149,11 @@ void RADPlayer::PlayLine() {
 		ResetFX(&Channels[i].FX);
 
 	LineJump = -1;
+
+	// rePlayer begin: patterns display
+	PlayedTrack = TrackStart;
+	PlayedLine = Line;
+	// rePlayer end
 
 	// At the right line?
 	uint8_t *trk = Track;
@@ -1793,6 +1816,58 @@ void RADPlayer::Portamento(uint16_t channum, CEffects *fx, int8_t amount, bool t
 
 
 //==================================================================================================
+// rePlayer begin: patterns display
+// Unpacks a whole track.
+//==================================================================================================
+void RADPlayer::UnpackTrack(uint8_t *trk, CPlayer::PatternCell (*cells)[kChannels]) {
+
+	for (int line = 0; line < kTrackLines; line++)
+		for (int i = 0; i < kChannels; i++)
+			cells[line][i] = CPlayer::PatternCell();
+	if (!trk)
+		return;
+
+	// UnpackNote() exports its values in the player
+	const int8_t note_num = NoteNum, octave_num = OctaveNum;
+	const uint8_t inst_num = InstNum, effect_num = EffectNum, param = Param;
+
+	uint8_t last_instruments[16] = { 0 };
+	uint8_t lineid;
+	do {
+		lineid = *trk++;
+		bool last;
+		do {
+			const int channum = *trk & 15;
+			last = UnpackNote(trk, last_instruments[channum]);
+			if ((lineid & 0x7F) >= kTrackLines || channum >= kChannels)
+				continue;
+
+			CPlayer::PatternCell &cell = cells[lineid & 0x7F][channum];
+			if (NoteNum == 15)
+				cell.note = CPlayer::PatternCell::KeyOff;
+			else if (NoteNum >= 1 && NoteNum <= 12)
+				cell.note = OctaveNum * 12 + NoteNum;	// note 12 is the C of the next octave
+			if (InstNum)
+				cell.instrument = InstNum;
+			if (EffectNum) {	// parameters are decimal
+				const int value = Param % 100;
+				cell.seteffect(0, ".ppp.v....v.vg.g.............p.v", EffectNum,
+					CPlayer::PatternCell::getletter(EffectNum), ((value / 10) << 4) | (value % 10));
+			}
+		} while (!last);
+	} while (!(lineid & 0x80));
+
+	NoteNum = note_num;
+	OctaveNum = octave_num;
+	InstNum = inst_num;
+	EffectNum = effect_num;
+	Param = param;
+}
+// rePlayer end
+
+
+
+//==================================================================================================
 // Transpose the note returned by UnpackNote().
 // Note: due to RAD's wonky legacy middle C is octave 3 note number 12.
 //==================================================================================================
@@ -1848,6 +1923,9 @@ Crad2Player::Crad2Player(Copl *newopl)
 
 	rad = new RADPlayer();
 	data = 0;
+	// rePlayer begin: patterns display
+	cells_track = 0;
+	// rePlayer end
 }
 
 Crad2Player::~Crad2Player() {
@@ -1921,8 +1999,33 @@ void Crad2Player::rewind(int) {
 	if (rad->IsOPL3())
 		opl->setchip(0);
 	rad->Stop();
+	// rePlayer begin: patterns display
+	cells_track = 0;
+	// rePlayer end
 }
 float Crad2Player::getrefresh() { return rad->GetHertz(); }
+
+// rePlayer begin: patterns display
+bool Crad2Player::getpatterninfo(PatternInfo &info) {
+	info.channels = 9;
+	info.rows = 64;
+	info.row = rad->GetPlayedLine();
+	info.effects = 1;
+	info.volume = false;
+	return true;
+}
+
+void Crad2Player::getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell) {
+	uint8_t *track = rad->GetPlayedTrack();
+	if (!track || row >= 64 || channel >= 9)
+		return;
+	if (cells_track != track) {
+		rad->UnpackTrack(track, cells);
+		cells_track = track;
+	}
+	cell = cells[row][channel];
+}
+// rePlayer end
 
 std::string Crad2Player::gettype() {
 	char type[64];

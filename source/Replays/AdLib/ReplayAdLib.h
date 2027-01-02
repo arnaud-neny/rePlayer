@@ -53,11 +53,27 @@ namespace rePlayer
             kMameEmulator
         };
 
+        class SilentOpl;
+        struct SilentState
+        {
+            float refresh = 0.0f;
+            uint32_t speed = 0;
+            uint32_t order = 0;
+            uint32_t row = 0;
+            uint32_t pattern = 0;
+        };
+
     private:
-        ReplayAdLib(const std::string& filename, Copl* opl, CPlayer* player, Copl* silentOpl, CPlayer* silentPlayer);
+        ReplayAdLib(const std::string& filename, Copl* opl, CPlayer* player, SilentOpl* silentOpl, CPlayer* silentPlayer);
 
         static COPLprops CreateCore(bool isStereo);
         static const char* GetExtension(const std::string& filename, CPlayer* player);
+
+        bool UpdateSilent(uint32_t& numSamples);
+        void ScanSilent();
+        void ResetSilentRows(uint32_t numTicks);
+        void UpdateSilentRows(uint32_t numSamples);
+        SilentState GetSilentState() const;
 
     private:
         std::string m_filename;
@@ -69,14 +85,20 @@ namespace rePlayer
 
         struct
         {
-            Copl* opl;
+            SilentOpl* opl;
             CPlayer* player;
             uint32_t remainingSamples = 0;
             uint8_t isStuck = 0;
+            bool hasPatterns = false; // otherwise the rows are built from the opl registers
+            uint32_t usedChannels = 0;
+            uint32_t scannedSubsong = ~0u;
+            uint32_t ticksPerRow = 0; // 0 when the notes don't follow any grid
+            uint32_t firstTick = 0; // first tick on the grid
             Properties properties;
         } m_silent;
 
         static int32_t ms_surround;
+        static int32_t ms_patterns;
         static Opl ms_opl;
     };
 }

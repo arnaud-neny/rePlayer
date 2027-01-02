@@ -213,6 +213,10 @@ bool CmodPlayer::update()
   // play row
   pattern_delay = 0;
   row = rw;
+  // rePlayer begin: patterns display
+  played_row = row;
+  played_pattern = pattnr;
+  // rePlayer end
   for(chan = 0; chan < nchans; chan++) {
     oplchan = set_opl_chip(chan);
 
@@ -474,6 +478,38 @@ bool CmodPlayer::update()
   return !songend;
 }
 
+// rePlayer begin: patterns display
+bool CmodPlayer::getpatterninfo(PatternInfo &info)
+{
+  info.channels = nchans;
+  info.rows = nrows;
+  info.row = played_row;
+  info.effects = 1;
+  info.volume = false;
+  return true;
+}
+
+void CmodPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
+{
+  if(played_pattern >= npats || row >= nrows || channel >= nchans || !((activechan >> (31 - channel)) & 1))
+    return;
+  unsigned short track = trackord[played_pattern][channel];
+  if(!track)
+    return;
+
+  const Tracks &event = tracks[track - 1][row];
+  if(event.note == 127)
+    cell.note = PatternCell::KeyOff;
+  else if(event.note)
+    cell.note = event.note - 1;
+  if(event.inst)
+    cell.instrument = event.inst;
+  if(event.command || event.param1 || event.param2)
+    cell.seteffect(0, "pppppvvg.vvgvg.gvvggvvvpp.v.pg", event.command, PatternCell::getletter(event.command),
+		   (event.param1 << 4) | (event.param2 & 15));
+}
+// rePlayer end
+
 unsigned char CmodPlayer::set_opl_chip(unsigned char chan)
   /*
    * Sets OPL chip according to channel number. Channels 0-8 are on first chip,
@@ -534,6 +570,9 @@ void CmodPlayer::rewind(int subsong)
   // Reset playing variables
   songend = del = ord = rw = regbd = 0;
   tempo = bpm; speed = initspeed;
+  // rePlayer begin: patterns display
+  played_row = 0; played_pattern = order[0];
+  // rePlayer end
 
   // Reset channel data
   memset(channel,0,sizeof(Channel)*nchans);

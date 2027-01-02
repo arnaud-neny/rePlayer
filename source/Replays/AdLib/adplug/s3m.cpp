@@ -393,6 +393,10 @@ bool Cs3mPlayer::update()
   const unsigned char row_ord = ord;
   // rePlayer end
   const unsigned char row = crow;	// fill row cache
+  // rePlayer begin: patterns display
+  played_row = row;
+  played_pattern = pattnr;
+  // rePlayer end
   for (int chan = 0; chan < 32; chan++) {
     // resolve S3M -> AdLib channels
     const int realchan = header.chanset[chan] & 0x80 ? -1 : // channel disabled?
@@ -579,12 +583,47 @@ void Cs3mPlayer::rewind(int subsong)
   del = 0;
   loopstart = 0;
   loopcnt = 0;
+  // rePlayer begin: patterns display
+  played_row = 0;
+  played_pattern = orders[0];
+  // rePlayer end
 
   memset(channel, 0, sizeof(channel));
 
   opl->init();				// reset OPL chip
   opl->write(1, 32);			// Go to ym3812 mode
 }
+
+// rePlayer begin: patterns display
+bool Cs3mPlayer::getpatterninfo(PatternInfo &info)
+{
+  info.channels = 32;
+  info.rows = 64;
+  info.row = played_row;
+  info.effects = 1;
+  info.volume = true;
+  return true;
+}
+
+void Cs3mPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
+{
+  if (played_pattern >= 99 || row >= 64 || channel >= 32 ||
+      (header.chanset[channel] & 0x80) || chnresolv[header.chanset[channel] & 0x1f] < 0)
+    return;
+
+  const s3mevent &ev = pattern[played_pattern][row][channel];
+  if (ev.note < 12)
+    cell.note = ev.oct * 12 + ev.note;
+  else if (ev.note == 14)
+    cell.note = PatternCell::KeyOff;
+  if (ev.instrument)
+    cell.instrument = ev.instrument;
+  if (ev.volume != 0xff)
+    cell.volume = ev.volume;
+  if (ev.command && ev.command != 0xff)
+    cell.seteffect(0, ".gggvppppvpvv.....v.gpg", ev.command, char('@' + (ev.command & 31)), ev.info);
+}
+// rePlayer end
 
 std::string Cs3mPlayer::gettype()
 {
