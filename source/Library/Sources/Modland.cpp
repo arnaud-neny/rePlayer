@@ -331,6 +331,13 @@ namespace rePlayer
             [](const char* name) { return strstr(name, ".ins") == (name + strlen(name) - 4); }
         },
         { // adlib
+            "Ad Lib/EdLib D01",
+            ModlandReplay::kAdLibEdLibD01,
+            [](CURL*, const ModlandReplayOverride* const, const SourceModland&, std::string& url, std::string& name) { auto ext = url.data() + url.size() - 3; ext[0] = 's'; ext[1] = '0'; ext[2] = '1'; ext = name.data() + name.size() - 3; ext[0] = 's'; ext[1] = '0'; ext[2] = '1'; },
+            [](std::string& name) { auto extOffset = name.find_last_of('.'); name.resize(extOffset); return MediaType(eExtension::_d01, eReplay::AdLib); },
+            [](const char* name) { return strstr(name, ".s01") == (name + strlen(name) - 4); }
+        },
+        { // adlib
             "Ad Lib/Sierra",
             ModlandReplay::kAdLibSierra,
             [](CURL*, const ModlandReplayOverride* const, const SourceModland&, std::string& url, std::string& name) { auto pos = url.find_last_of('/'); url.resize(pos + 4); url += "patch.003"; if (name.size() > 3) name.resize(3); name += "patch.003"; },
@@ -2060,7 +2067,6 @@ namespace rePlayer
             const char* const path;
             size_t size;
         } static ignoreList[] = {
-            BuildPathList("Ad Lib/EdLib D01/"),                         // adlib multi-files - unplayable
             BuildPathList("Hippel ST COSO/Jochen Hippel/smp.set"),      // simply ignore this
             BuildPathList("HVSC"),                                      // just a mirror, conflict with actual modland structure
             BuildPathList("MusicMaker V8 Old/"),                        // uade issue?

@@ -92,6 +92,7 @@ namespace rePlayer
                 kStereoSidplayer,
                 kKensAdLibMusic,
                 kAdLibTracker,
+                kAdLibEdLibD01,
                 kAdLibSierra,
                 kAdLibVisualComposer,
                 kKensDigitalMusic,
