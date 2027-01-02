@@ -45,6 +45,9 @@
 #include "bam.h"
 #include "cmf.h"
 #include "d00.h"
+// rePlayer begin: EdLib edl and d01/s01 players
+#include "edlib.h"
+// rePlayer end
 #include "dfm.h"
 #include "hsp.h"
 #include "ksm.h"
@@ -109,6 +112,10 @@ const CPlayerDesc CAdPlug::allplayers[] = {
   CPlayerDesc(CcmfPlayer::factory, "Creative Music File", ".cmf\0"),
   CPlayerDesc(CcoktelPlayer::factory, "Coktel Vision Adlib Music", ".adl\0"),
   CPlayerDesc(Cd00Player::factory, "Packed EdLib", ".d00\0"),
+  // rePlayer begin: EdLib edl and d01/s01 players
+  CPlayerDesc(Cd01Player::factory, "Packed EdLib with samples", ".d01\0"),
+  CPlayerDesc(CedlPlayer::factory, "EdLib", ".edl\0"),
+  // rePlayer end
   CPlayerDesc(CdfmLoader::factory, "Digital-FM", ".dfm\0"),
   CPlayerDesc(ChspLoader::factory, "HSC Packed", ".hsp\0"),
   CPlayerDesc(CksmPlayer::factory, "Ken Silverman Music", ".ksm\0"),

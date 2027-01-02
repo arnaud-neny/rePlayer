@@ -87,12 +87,12 @@ private:
 	static const unsigned short hyb_notes[98];
 	static const unsigned char hyb_default_instrument[11];
 
-	// rePlayer begin: patterns display
+    // rePlayer begin: patterns display
 public:
-	bool            getpatterninfo(PatternInfo &info);
-	void            getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
+    bool            getpatterninfo(PatternInfo &info);
+    void            getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
 
 private:
-	unsigned char   played_row, played_order;
-	// rePlayer end
+    unsigned char   played_row, played_order;
+    // rePlayer end
 };

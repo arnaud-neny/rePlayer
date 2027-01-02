@@ -222,7 +222,7 @@ private:
 
     // rePlayer begin: notify the backward jumps
     uint8_t   m_song_loop = 0;
-    int       m_row_order = 0;	// order of the row being played
+    int       m_row_order = 0;  // order of the row being played
     // rePlayer end
     // rePlayer begin: patterns display
     uint8_t   m_played_row = 0;

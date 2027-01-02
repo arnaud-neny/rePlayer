@@ -323,7 +323,7 @@ void OPLChipClass::change_attackrate(Bitu regbase, op_type* op_pt) {
 		op_pt->env_step_a = (1<<(steps<=12?12-steps:0))-1;
 
 		Bits step_num = (step_skip<=48)?(4-(step_skip&3)):0;
-		static const Bit8u step_skip_mask[5] = {0xff, 0xfe, 0xee, 0xba, 0xaa};
+        static const Bit8u step_skip_mask[5] = {0xff, 0xfe, 0xee, 0xba, 0xaa};
 		op_pt->env_step_skip_a = step_skip_mask[step_num];
 
 #if defined(OPLTYPE_IS_OPL3)
@@ -555,7 +555,7 @@ void disable_operator(op_type* op_pt, Bit32u act_type) {
 }
 
 void OPLChipClass::adlib_init(Bit32u samplerate, Bit32u numchannels, Bit32u bytespersample) {
-	Bits i, j, oct;
+    Bits i, j, oct;
 
 	int_samplerate = samplerate;
 	int_numsamplechannels = numchannels;
@@ -642,37 +642,37 @@ void OPLChipClass::adlib_init(Bit32u samplerate, Bit32u numchannels, Bit32u byte
 	for (i=0; i<BLOCKBUF_SIZE; i++) tremval_const[i] = FIXEDPT;
 
 
-	// rePlayer begin: no shared data, each instance has its own
-	memset((void *)wavtable,0,sizeof(wavtable));	// not completely filled below
+    // rePlayer begin: no shared data, each instance has its own
+    memset((void *)wavtable,0,sizeof(wavtable));    // not completely filled below
 
-	// create waveform tables
-	for (i=0;i<(WAVEPREC>>1);i++) {
-		wavtable[(i<<1)  +WAVEPREC]	= (Bit16s)(16384*sin((fltype)((i<<1)  )*PI*2/WAVEPREC));
-		wavtable[(i<<1)+1+WAVEPREC]	= (Bit16s)(16384*sin((fltype)((i<<1)+1)*PI*2/WAVEPREC));
-		wavtable[i]					= wavtable[(i<<1)  +WAVEPREC];
-		// alternative: (zero-less)
-/*		wavtable[(i<<1)  +WAVEPREC]	= (Bit16s)(16384*sin((fltype)((i<<2)+1)*PI/WAVEPREC));
-		wavtable[(i<<1)+1+WAVEPREC]	= (Bit16s)(16384*sin((fltype)((i<<2)+3)*PI/WAVEPREC));
-		wavtable[i]					= wavtable[(i<<1)-1+WAVEPREC]; */
-	}
-	for (i=0;i<(WAVEPREC>>3);i++) {
-		wavtable[i+(WAVEPREC<<1)]		= wavtable[i+(WAVEPREC>>3)]-16384;
-		wavtable[i+((WAVEPREC*17)>>3)]	= wavtable[i+(WAVEPREC>>2)]+16384;
-	}
+    // create waveform tables
+    for (i=0;i<(WAVEPREC>>1);i++) {
+        wavtable[(i<<1)  +WAVEPREC] = (Bit16s)(16384*sin((fltype)((i<<1)  )*PI*2/WAVEPREC));
+        wavtable[(i<<1)+1+WAVEPREC] = (Bit16s)(16384*sin((fltype)((i<<1)+1)*PI*2/WAVEPREC));
+        wavtable[i]                 = wavtable[(i<<1)  +WAVEPREC];
+        // alternative: (zero-less)
+/*      wavtable[(i<<1)  +WAVEPREC] = (Bit16s)(16384*sin((fltype)((i<<2)+1)*PI/WAVEPREC));
+        wavtable[(i<<1)+1+WAVEPREC] = (Bit16s)(16384*sin((fltype)((i<<2)+3)*PI/WAVEPREC));
+        wavtable[i]                 = wavtable[(i<<1)-1+WAVEPREC]; */
+    }
+    for (i=0;i<(WAVEPREC>>3);i++) {
+        wavtable[i+(WAVEPREC<<1)]       = wavtable[i+(WAVEPREC>>3)]-16384;
+        wavtable[i+((WAVEPREC*17)>>3)]  = wavtable[i+(WAVEPREC>>2)]+16384;
+    }
 
-	// key scale level table verified ([table in book]*8/3)
-	kslev[7][0] = 0;	kslev[7][1] = 24;	kslev[7][2] = 32;	kslev[7][3] = 37;
-	kslev[7][4] = 40;	kslev[7][5] = 43;	kslev[7][6] = 45;	kslev[7][7] = 47;
-	kslev[7][8] = 48;
-	for (i=9;i<16;i++) kslev[7][i] = (Bit8u)(i+41);
-	for (j=6;j>=0;j--) {
-		for (i=0;i<16;i++) {
-			oct = (Bits)kslev[j+1][i]-8;
-			if (oct < 0) oct = 0;
-			kslev[j][i] = (Bit8u)oct;
+    // key scale level table verified ([table in book]*8/3)
+    kslev[7][0] = 0;    kslev[7][1] = 24;   kslev[7][2] = 32;   kslev[7][3] = 37;
+    kslev[7][4] = 40;   kslev[7][5] = 43;   kslev[7][6] = 45;   kslev[7][7] = 47;
+    kslev[7][8] = 48;
+    for (i=9;i<16;i++) kslev[7][i] = (Bit8u)(i+41);
+    for (j=6;j>=0;j--) {
+        for (i=0;i<16;i++) {
+            oct = (Bits)kslev[j+1][i]-8;
+            if (oct < 0) oct = 0;
+            kslev[j][i] = (Bit8u)oct;
 		}
-	}
-	// rePlayer end
+    }
+    // rePlayer end
 
 }
 

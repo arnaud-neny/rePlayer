@@ -467,10 +467,10 @@ bool CcmfmacsoperaPlayer::update()
 
 	const Pattern& p = patterns[patternOrder[currentOrderIndex]];
 
-	// rePlayer begin: patterns display
-	playedRow = currentRow;
-	playedPattern = patternOrder[currentOrderIndex];
-	// rePlayer end
+    // rePlayer begin: patterns display
+    playedRow = currentRow;
+    playedPattern = patternOrder[currentOrderIndex];
+    // rePlayer end
 
 	int currentCol = 0;
 	for (; currentPatternIndex < p.size() && p[currentPatternIndex].row == currentRow; ++currentPatternIndex) {
@@ -532,50 +532,50 @@ void CcmfmacsoperaPlayer::rewind(int subsong)
 
 	resetPlayer();
 
-	// rePlayer begin: patterns display
-	playedRow = 0;
-	playedPattern = patternOrder[0];
-	cellsPattern = -1;
-	// rePlayer end
+    // rePlayer begin: patterns display
+    playedRow = 0;
+    playedPattern = patternOrder[0];
+    cellsPattern = -1;
+    // rePlayer end
 }
 
 // rePlayer begin: patterns display
 bool CcmfmacsoperaPlayer::getpatterninfo(PatternInfo &info)
 {
-	info.channels = 11;
-	info.rows = 64;
-	info.row = playedRow;
-	info.effects = 0;
-	info.volume = true;
-	return true;
+    info.channels = 11;
+    info.rows = 64;
+    info.row = playedRow;
+    info.effects = 0;
+    info.volume = true;
+    return true;
 }
 
 void CcmfmacsoperaPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
 {
-	if (playedPattern >= patterns.size() || row >= 64 || channel >= 11)
-		return;
+    if (playedPattern >= patterns.size() || row >= 64 || channel >= 11)
+        return;
 
-	if (cellsPattern != (int)playedPattern) {
-		cellsPattern = playedPattern;
-		for (int i = 0; i < 64; i++)
-			for (int j = 0; j < 11; j++)
-				cells[i][j] = PatternCell();
+    if (cellsPattern != (int)playedPattern) {
+        cellsPattern = playedPattern;
+        for (int i = 0; i < 64; i++)
+            for (int j = 0; j < 11; j++)
+                cells[i][j] = PatternCell();
 
-		const Pattern &p = patterns[playedPattern];
-		for (size_t i = 0; i < p.size(); i++) {
-			if (p[i].row >= 64 || p[i].note == 1 || !isValidChannel(p[i].col))
-				continue;
-			PatternCell &c = cells[p[i].row][p[i].col];
-			if (p[i].note == 4) {
-				c.note = PatternCell::KeyOff;
-				continue;
-			}
-			if (p[i].note >= 24)
-				c.note = p[i].note - 24;
-			c.instrument = p[i].instrument;
-			c.volume = p[i].volume;
-		}
-	}
-	cell = cells[row][channel];
+        const Pattern &p = patterns[playedPattern];
+        for (size_t i = 0; i < p.size(); i++) {
+            if (p[i].row >= 64 || p[i].note == 1 || !isValidChannel(p[i].col))
+                continue;
+            PatternCell &c = cells[p[i].row][p[i].col];
+            if (p[i].note == 4) {
+                c.note = PatternCell::KeyOff;
+                continue;
+            }
+            if (p[i].note >= 24)
+                c.note = p[i].note - 24;
+            c.instrument = p[i].instrument;
+            c.volume = p[i].volume;
+        }
+    }
+    cell = cells[row][channel];
 }
 // rePlayer end

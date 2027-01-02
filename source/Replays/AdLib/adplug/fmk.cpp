@@ -976,7 +976,7 @@ void CfmkPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternC
     if (cl[0] == 0xFE)
         cell.note = PatternCell::KeyOff;
     else if (cl[0] < 0xFD)
-        cell.note = ((cl[0] >> 4) & 7) * 12 + (cl[0] & 15) - 1;	// 1 is C
+        cell.note = ((cl[0] >> 4) & 7) * 12 + (cl[0] & 15) - 1; // 1 is C
     if (cl[1] < 0xFD)
         cell.instrument = cl[1];
     if (cl[2] < 0x40)

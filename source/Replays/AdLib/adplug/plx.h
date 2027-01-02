@@ -49,7 +49,7 @@ class CplxPlayer: public CPlayer
   unsigned char			type, speed_scale, chan_volume[9];
   unsigned short		chan_start_offset[9], chan_offset[9], chan_pos[9], songpos;
   // rePlayer begin: channels which have looped since the last notification
-  unsigned short		chan_looped;
+  unsigned short                chan_looped;
   // rePlayer end
   binisstream			*song;
 

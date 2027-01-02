@@ -71,6 +71,9 @@
     <ClInclude Include="adplug\d00.h">
       <Filter>Source Files\adplug</Filter>
     </ClInclude>
+    <ClInclude Include="adplug\edlib.h">
+      <Filter>Source Files\adplug</Filter>
+    </ClInclude>
     <ClInclude Include="adplug\database.h">
       <Filter>Source Files\adplug</Filter>
     </ClInclude>
@@ -365,6 +368,9 @@
       <Filter>Source Files\adplug</Filter>
     </ClCompile>
     <ClCompile Include="adplug\d00.cpp">
+      <Filter>Source Files\adplug</Filter>
+    </ClCompile>
+    <ClCompile Include="adplug\edlib.cpp">
       <Filter>Source Files\adplug</Filter>
     </ClCompile>
     <ClCompile Include="adplug\database.cpp">

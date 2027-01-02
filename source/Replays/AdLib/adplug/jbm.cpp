@@ -211,7 +211,7 @@ bool CjbmPlayer::update()
   if (!voicemask) {
     for (c = 0; c < 11; c++)
       if (voice[c].trkpos)
-	voicemask |= (1<<c);
+        voicemask |= (1<<c);
     return false;
   }
   return true;

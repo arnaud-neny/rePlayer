@@ -108,7 +108,7 @@ bool ChscPlayer::update()
       pattpos = 0;
       pattnr = song[songpos];
       if (songpos <= oldpos)
-	songend = 1;
+        songend = 1;
       // rePlayer end
     }
 
@@ -193,7 +193,7 @@ bool ChscPlayer::update()
 	opl->write(0x40 + op_table[chan], db | (instr[channel[chan].inst][3] & ~63));
       break;
     // rePlayer begin: only backward jumps are loops (checked after the pattern break)
-    case 0xd0: pattbreak++; songpos = eff_op; break;	// position jump
+    case 0xd0: pattbreak++; songpos = eff_op; break;    // position jump
     // rePlayer end
     case 0xf0:							// set speed
       speed = eff_op;
@@ -298,7 +298,7 @@ void ChscPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternC
     return;
 
   const hscnote &event = patterns[played_pattern][row * 9 + channel];
-  if (event.note & 128) {	// set instrument
+  if (event.note & 128) {       // set instrument
     cell.instrument = event.effect;
     return;
   }

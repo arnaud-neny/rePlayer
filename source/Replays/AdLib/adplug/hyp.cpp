@@ -142,7 +142,7 @@ void CxadhypPlayer::getpatterncell(unsigned int row, unsigned int channel, Patte
   if (event & 0x40)
     cell.note = PatternCell::KeyOff;
   else if (event & 0x3F)
-    cell.note = 2 * 12 + (event & 0x3F) - 1;	// the first note is C-2
+    cell.note = 2 * 12 + (event & 0x3F) - 1;    // the first note is C-2
 }
 // rePlayer end
 

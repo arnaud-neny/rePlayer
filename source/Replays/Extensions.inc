@@ -68,7 +68,7 @@ EXTENSION(a2m)
 EXTENSION(amd)
 EXTENSION(bam)
 EXTENSION(cmf)
-EXTENSION(d00)
+EXTENSION(d00)          // Adlib: Packed EdLib
 EXTENSION(dfm)
 EXTENSION(hsp)
 EXTENSION(ksm)          // Adlib: Ken's Silverman & Ken & XMP
@@ -1035,3 +1035,5 @@ EXTENSION(sp2)          // GME
 EXTENSION(yml)          // Sointu
 EXTENSION(json)         // Sointu
 EXTENSION(mix)          // Adlib: Adlib MIX Format
+EXTENSION(edl)          // Adlib: Edlib
+EXTENSION(d01)          // Adlib: Packed EdLib with samples

@@ -74,6 +74,7 @@ namespace rePlayer
         void ResetSilentRows(uint32_t numTicks);
         void UpdateSilentRows(uint32_t numSamples);
         SilentState GetSilentState() const;
+        uint32_t GetNumChannels();
 
     private:
         std::string m_filename;
@@ -91,6 +92,7 @@ namespace rePlayer
             uint8_t isStuck = 0;
             bool hasPatterns = false; // otherwise the rows are built from the opl registers
             uint32_t usedChannels = 0;
+            bool hasSamples = false; // one more channel, not played by the opl (EdLib d01/s01)
             uint32_t scannedSubsong = ~0u;
             uint32_t ticksPerRow = 0; // 0 when the notes don't follow any grid
             uint32_t firstTick = 0; // first tick on the grid
@@ -98,6 +100,7 @@ namespace rePlayer
         } m_silent;
 
         static int32_t ms_surround;
+        static int32_t ms_samplesVolume; // in percent
         static int32_t ms_patterns;
         static Opl ms_opl;
     };

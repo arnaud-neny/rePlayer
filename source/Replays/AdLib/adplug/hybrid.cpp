@@ -100,10 +100,10 @@ void CxadhybridPlayer::xadplayer_rewind(int subsong)
 
 	hyb.order_pos = 0;
 	hyb.pattern_pos = 0;
-	// rePlayer begin: patterns display
-	played_row = 0;
-	played_order = 0;
-	// rePlayer end
+    // rePlayer begin: patterns display
+    played_row = 0;
+    played_order = 0;
+    // rePlayer end
 
 	hyb.speed = 6;
 	hyb.speed_counter = 1;
@@ -145,10 +145,10 @@ void CxadhybridPlayer::xadplayer_update()
 	patpos = hyb.pattern_pos;
 	ordpos = hyb.order_pos;
 
-	// rePlayer begin: patterns display
-	played_row = patpos;
-	played_order = ordpos;
-	// rePlayer end
+    // rePlayer begin: patterns display
+    played_row = patpos;
+    played_order = ordpos;
+    // rePlayer end
 
 	// process channels
 	for (i=0;i<9;i++)
@@ -177,10 +177,10 @@ void CxadhybridPlayer::xadplayer_update()
 			hyb.order_pos = event & 0xFF;
 			hyb.pattern_pos = 0x3F;
 
-			// rePlayer begin: jumpback is checked at the end of the pattern, when the next position is known
+            // rePlayer begin: jumpback is checked at the end of the pattern, when the next position is known
 			// jumpback ?
-			//if (hyb.order_pos <= ordpos) plr.looping = 1;
-			// rePlayer end
+            //if (hyb.order_pos <= ordpos) plr.looping = 1;
+            // rePlayer end
 
 			break;
 
@@ -234,9 +234,9 @@ void CxadhybridPlayer::xadplayer_update()
 		hyb.pattern_pos = 0;
 		hyb.order_pos++;
 
-		// rePlayer begin: jumpback ? (position 0 is reached by jumping to 0xFF)
-		if (hyb.order_pos <= ordpos) plr.looping = 1;
-		// rePlayer end
+        // rePlayer begin: jumpback ? (position 0 is reached by jumping to 0xFF)
+        if (hyb.order_pos <= ordpos) plr.looping = 1;
+        // rePlayer end
 	}
 
 update_slides:
@@ -258,41 +258,41 @@ update_slides:
 // rePlayer begin: patterns display
 bool CxadhybridPlayer::getpatterninfo(PatternInfo &info)
 {
-	info.channels = 9;
-	info.rows = 64;
-	info.row = played_row;
-	info.effects = 1;
-	info.volume = false;
-	return true;
+    info.channels = 9;
+    info.rows = 64;
+    info.row = played_row;
+    info.effects = 1;
+    info.volume = false;
+    return true;
 }
 
 void CxadhybridPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
 {
-	if (row >= 64 || channel >= 9)
-		return;
-	const unsigned char *order = &hyb.order[played_order * 9 + channel];
-	if (order >= tune + tune_size)
-		return;
-	const unsigned long pos = 0xADE + (*order * 64 * 2) + row * 2;
-	if (pos + 1 >= tune_size)
-		return;
+    if (row >= 64 || channel >= 9)
+        return;
+    const unsigned char *order = &hyb.order[played_order * 9 + channel];
+    if (order >= tune + tune_size)
+        return;
+    const unsigned long pos = 0xADE + (*order * 64 * 2) + row * 2;
+    if (pos + 1 >= tune_size)
+        return;
 
-	const unsigned char note = tune[pos + 1] >> 1, param = tune[pos];
-	switch (note)
-	{
-		case 0x7D: cell.seteffect(0, "g", 0, 'F', param); return;	// Set Speed
-		case 0x7E: cell.seteffect(0, "g", 0, 'B', param); return;	// Jump Position
-		case 0x7F: cell.seteffect(0, "g", 0, 'D', 0); return;		// Pattern Break
-	}
-	if (note == 1)
-		cell.note = PatternCell::KeyOff;
-	else if (note)
-		cell.note = note - 1;	// the first note is C#0
-	const unsigned char ins = ((tune[pos + 1] & 1) << 4) | (param >> 4);
-	if (ins)
-		cell.instrument = ins;
-	if (param & 15)
-		cell.seteffect(0, "p", 0, '2', param & 15);
+    const unsigned char note = tune[pos + 1] >> 1, param = tune[pos];
+    switch (note)
+    {
+        case 0x7D: cell.seteffect(0, "g", 0, 'F', param); return;   // Set Speed
+        case 0x7E: cell.seteffect(0, "g", 0, 'B', param); return;   // Jump Position
+        case 0x7F: cell.seteffect(0, "g", 0, 'D', 0); return;       // Pattern Break
+    }
+    if (note == 1)
+        cell.note = PatternCell::KeyOff;
+    else if (note)
+        cell.note = note - 1;   // the first note is C#0
+    const unsigned char ins = ((tune[pos + 1] & 1) << 4) | (param >> 4);
+    if (ins)
+        cell.instrument = ins;
+    if (param & 15)
+        cell.seteffect(0, "p", 0, '2', param & 15);
 }
 // rePlayer end
 

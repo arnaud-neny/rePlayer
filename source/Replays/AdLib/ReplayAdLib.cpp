@@ -415,6 +415,11 @@ namespace rePlayer
                 ImGui::Tooltip("Applied only on reload :(");
         }
         {
+            changed |= ImGui::SliderInt("Samples Volume", &ms_samplesVolume, 0, 200, "%d%%", ImGuiSliderFlags_NoInput);
+            if (ImGui::IsItemHovered())
+                ImGui::Tooltip("Digital samples of the EdLib d01/s01 songs");
+        }
+        {
             const char* const onOff[] = { "Off", "On" };
             changed |= ImGui::Combo("Show Patterns", &ms_patterns, onOff, NumItemsOf(onOff));
         }
@@ -439,6 +444,7 @@ namespace rePlayer
     }
 
     int32_t ReplayAdLib::ms_surround{ 0 };
+    int32_t ReplayAdLib::ms_samplesVolume{ 100 };
     int32_t ReplayAdLib::ms_patterns{ 1 };
     ReplayAdLib::Opl ReplayAdLib::ms_opl{ Opl::kNukedOPL3Emulator };
 
@@ -454,6 +460,7 @@ namespace rePlayer
 
         window.RegisterSerializedData(ms_opl, "ReplayAdLibOPL");
         window.RegisterSerializedData(ms_surround, "ReplayAdLibSurround");
+        window.RegisterSerializedData(ms_samplesVolume, "ReplayAdLibSamplesVolume");
         window.RegisterSerializedData(ms_patterns, "ReplayAdLibPatterns");
 
         std::string extensions;
@@ -523,6 +530,7 @@ namespace rePlayer
 
                 auto buf = reinterpret_cast<int16_t*>(output + samplesToAdd) - samplesToAdd * 2;
                 m_opl->update(buf, samplesToAdd);
+                m_player->mixsamples(buf, samplesToAdd, kSampleRate, true, ms_samplesVolume * 128 / 100); // digital samples (EdLib d01/s01)
 
                 remainingSamples -= samplesToAdd;
                 numSamples -= samplesToAdd;
@@ -690,9 +698,7 @@ namespace rePlayer
 
     std::string ReplayAdLib::GetInfo() const
     {
-        // the used channels are only known once the song has been scanned
-        const_cast<ReplayAdLib*>(this)->ScanSilent();
-        const auto numChannels = std::popcount(m_silent.usedChannels);
+        const auto numChannels = const_cast<ReplayAdLib*>(this)->GetNumChannels();
 
         std::string info = std::to_string(numChannels);
         info += numChannels == 1 ? " channel\n" : " channels\n";
@@ -742,6 +748,7 @@ namespace rePlayer
         m_silent.scannedSubsong = m_subsongIndex;
         m_silent.hasPatterns = player->getpatterninfo(info);
         m_silent.usedChannels = 0;
+        m_silent.hasSamples = false;
         m_silent.ticksPerRow = 0;
         m_silent.firstTick = 0;
 
@@ -758,6 +765,11 @@ namespace rePlayer
             const bool isPlaying = player->update();
             const auto numSamples = static_cast<uint32_t>(kSampleRate / player->getrefresh());
             position += numSamples;
+            if (!m_silent.hasSamples)
+            {
+                int16_t sample[2] = {};
+                m_silent.hasSamples = player->mixsamples(sample, 1, kSampleRate, true, 0);
+            }
             if (m_silent.hasPatterns)
             {
                 if (player->getpatterninfo(info) && info.row != lastRow)
@@ -818,6 +830,13 @@ namespace rePlayer
         m_silent.remainingSamples = 0;
         m_silent.isStuck = 0;
         ResetSilentRows(0);
+    }
+
+    uint32_t ReplayAdLib::GetNumChannels()
+    {
+        // the used channels are only known once the song has been scanned
+        ScanSilent();
+        return std::popcount(m_silent.usedChannels) + (m_silent.hasSamples ? 1 : 0);
     }
 
     void ReplayAdLib::ResetSilentRows(uint32_t numTicks)
@@ -1032,6 +1051,9 @@ namespace rePlayer
         property.Add("Description", Property::kIsNotEditable, str.c_str(), Property::kIsEditable);
         str = m_silent.player->gettype();
         property.Add("Type", Property::kIsNotEditable, str.c_str(), Property::kIsEditable);
+
+        str = std::to_string(GetNumChannels());
+        property.Add("Channels", Property::kIsNotEditable, str.c_str(), Property::kIsEditable);
 
         // without patterns, the silent player is running ahead
         const auto* oplRow = m_silent.hasPatterns ? nullptr : m_silent.opl->GetRow(m_silent.opl->GetCurrentRow());

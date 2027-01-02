@@ -213,7 +213,7 @@ void CxadflashPlayer::getpatterncell(unsigned int row, unsigned int channel, Pat
     return;
 
   const unsigned char b0 = tune[pos], b1 = tune[pos + 1];
-  if (b0 == 0x80) {			// Set Instrument
+  if (b0 == 0x80) {                     // Set Instrument
     cell.instrument = b1;
     return;
   }

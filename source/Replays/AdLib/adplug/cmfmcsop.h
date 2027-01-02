@@ -47,10 +47,10 @@ public:
 	virtual unsigned int getinstruments() { return instruments.size(); }
 	virtual std::string getinstrument(unsigned int n) { return instruments[n].name; }
 
-	// rePlayer begin: patterns display
-	bool getpatterninfo(PatternInfo &info);
-	void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
-	// rePlayer end
+    // rePlayer begin: patterns display
+    bool getpatterninfo(PatternInfo &info);
+    void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
+    // rePlayer end
 
  protected:
 	struct SlotSettings {
@@ -105,12 +105,12 @@ public:
 	int current0xBx[9];
 	int current0xBD;
 
-	// rePlayer begin: patterns display
-	unsigned int playedRow;
-	unsigned int playedPattern;
-	int cellsPattern;		// pattern expanded in cells
-	PatternCell cells[64][11];
-	// rePlayer end
+    // rePlayer begin: patterns display
+    unsigned int playedRow;
+    unsigned int playedPattern;
+    int cellsPattern;       // pattern expanded in cells
+    PatternCell cells[64][11];
+    // rePlayer end
 
 
 	bool loadInstruments(binistream* f, int nrOfInstruments);

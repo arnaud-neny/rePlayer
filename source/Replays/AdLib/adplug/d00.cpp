@@ -283,9 +283,9 @@ bool Cd00Player::update()
       case 0xffff:		// jump to order
 	channel[c].seqend = 1;
 	if (!INDEX_OK(channel[c].order, channel[c].ordpos + 1)) continue;
-	// rePlayer begin: 2 is for looping, 1 is for stopped
-	channel[c].seqend = 2;
-	// rePlayer end
+        // rePlayer begin: 2 is for looping, 1 is for stopped
+        channel[c].seqend = 2;
+        // rePlayer end
 	channel[c].ordpos = LE_WORD(&channel[c].order[channel[c].ordpos + 1]);
 	goto readorder;
       default:
@@ -477,7 +477,7 @@ bool Cd00Player::update()
     songend = 1;
     for(c=0;c<9;c++)
       if(channel[c].seqend == 2)
-	channel[c].seqend = 0;
+        channel[c].seqend = 0;
   }
   // rePlayer end
 

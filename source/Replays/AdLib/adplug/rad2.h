@@ -53,10 +53,10 @@ public:
 	unsigned int getspeed();
 	std::string getinstrument(unsigned int n);
 
-	// rePlayer begin: patterns display
-	bool getpatterninfo(PatternInfo &info);
-	void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
-	// rePlayer end
+    // rePlayer begin: patterns display
+    bool getpatterninfo(PatternInfo &info);
+    void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell);
+    // rePlayer end
 
 protected:
 	RADPlayer *rad;
@@ -64,10 +64,10 @@ protected:
 
 	std::string desc;
 
-	// rePlayer begin: patterns display
-	const void *cells_track;	// track unpacked in cells
-	PatternCell cells[64][9];
-	// rePlayer end
+    // rePlayer begin: patterns display
+    const void *cells_track;    // track unpacked in cells
+    PatternCell cells[64][9];
+    // rePlayer end
 
 };
 

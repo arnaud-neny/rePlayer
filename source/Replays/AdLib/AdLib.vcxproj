@@ -204,6 +204,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClInclude Include="adplug\coktel.h" />
     <ClInclude Include="adplug\composer.h" />
     <ClInclude Include="adplug\d00.h" />
+    <ClInclude Include="adplug\edlib.h" />
     <ClInclude Include="adplug\database.h" />
     <ClInclude Include="adplug\debug.h" />
     <ClInclude Include="adplug\depack.h" />
@@ -303,6 +304,7 @@ copy /Y $(TargetPath) $(SolutionDir)..\data\replays-win32\$(TargetFileName) &gt;
     <ClCompile Include="adplug\coktel.cpp" />
     <ClCompile Include="adplug\composer.cpp" />
     <ClCompile Include="adplug\d00.cpp" />
+    <ClCompile Include="adplug\edlib.cpp" />
     <ClCompile Include="adplug\database.cpp" />
     <ClCompile Include="adplug\debug.c" />
     <ClCompile Include="adplug\depack.c" />

@@ -151,14 +151,14 @@ bool CmkjPlayer::update()
 	break;
       case 251:	// song end
       bad_data:
-	// rePlayer begin: restart all the channels from the same state as rewind, otherwise they loop out of sync
-	for(i = 0; i < maxchannel; i++) {
-	  channel[i].songptr = i;
-	  channel[i].pstat = 0;
-	  channel[i].speed = 0;
-	  channel[i].octave = 4;
-	}
-	// rePlayer end
+        // rePlayer begin: restart all the channels from the same state as rewind, otherwise they loop out of sync
+        for(i = 0; i < maxchannel; i++) {
+          channel[i].songptr = i;
+          channel[i].pstat = 0;
+          channel[i].speed = 0;
+          channel[i].octave = 4;
+        }
+        // rePlayer end
 	songend = true;
 	return false;
       }

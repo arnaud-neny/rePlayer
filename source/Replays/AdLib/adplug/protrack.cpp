@@ -506,7 +506,7 @@ void CmodPlayer::getpatterncell(unsigned int row, unsigned int channel, PatternC
     cell.instrument = event.inst;
   if(event.command || event.param1 || event.param2)
     cell.seteffect(0, "pppppvvg.vvgvg.gvvggvvvpp.v.pg", event.command, PatternCell::getletter(event.command),
-		   (event.param1 << 4) | (event.param2 & 15));
+                   (event.param1 << 4) | (event.param2 & 15));
 }
 // rePlayer end
 

@@ -185,36 +185,36 @@ public:
 	Bit32u tremtab_pos;
 	Bit32u tremtab_add;
 
-	// rePlayer begin: no shared data, each instance has its own
-	Bit32u generator_add;
-	fltype recipsamp;	// inverse of sampling rate
-	Bit16s wavtable[WAVEPREC*3];	// wave form table (op[].cur_wform points to it, so don't copy an instance)
+    // rePlayer begin: no shared data, each instance has its own
+    Bit32u generator_add;
+    fltype recipsamp;   // inverse of sampling rate
+    Bit16s wavtable[WAVEPREC*3];    // wave form table (op[].cur_wform points to it, so don't copy an instance)
 
-	// vibrato/tremolo tables
-	Bit32s vib_table[VIBTAB_SIZE];
-	Bit32s trem_table[TREMTAB_SIZE*2];
+    // vibrato/tremolo tables
+    Bit32s vib_table[VIBTAB_SIZE];
+    Bit32s trem_table[TREMTAB_SIZE*2];
 
-	Bit32s vibval_const[BLOCKBUF_SIZE];
-	Bit32s tremval_const[BLOCKBUF_SIZE];
+    Bit32s vibval_const[BLOCKBUF_SIZE];
+    Bit32s tremval_const[BLOCKBUF_SIZE];
 
-	// vibrato value tables (used per-operator)
-	Bit32s vibval_var1[BLOCKBUF_SIZE];
-	Bit32s vibval_var2[BLOCKBUF_SIZE];
+    // vibrato value tables (used per-operator)
+    Bit32s vibval_var1[BLOCKBUF_SIZE];
+    Bit32s vibval_var2[BLOCKBUF_SIZE];
 
-	// vibrato/tremolo value table pointers
-	Bit32s *vibval1, *vibval2, *vibval3, *vibval4;
-	Bit32s *tremval1, *tremval2, *tremval3, *tremval4;
+    // vibrato/tremolo value table pointers
+    Bit32s *vibval1, *vibval2, *vibval3, *vibval4;
+    Bit32s *tremval1, *tremval2, *tremval3, *tremval4;
 
-	// calculated frequency multiplication values (depend on sampling rate)
-	fltype frqmul[16];
+    // calculated frequency multiplication values (depend on sampling rate)
+    fltype frqmul[16];
 
-	// key scale levels
-	Bit8u kslev[8][16];
+    // key scale levels
+    Bit8u kslev[8][16];
 
-	// advance the waveform position of the operators
-	void operator_advance(op_type* op_pt, Bit32s vib);
-	void operator_advance_drums(op_type* op_pt1, Bit32s vib1, op_type* op_pt2, Bit32s vib2, op_type* op_pt3, Bit32s vib3);
-	// rePlayer end
+    // advance the waveform position of the operators
+    void operator_advance(op_type* op_pt, Bit32s vib);
+    void operator_advance_drums(op_type* op_pt1, Bit32s vib1, op_type* op_pt2, Bit32s vib2, op_type* op_pt3, Bit32s vib3);
+    // rePlayer end
 
 
 	// enable an operator

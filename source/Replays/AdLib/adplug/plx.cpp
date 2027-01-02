@@ -148,9 +148,9 @@ bool CplxPlayer::update()
       if(flags == 0) {			// Reset channel / song end
 	chan_offset[i] = chan_start_offset[i];
 	setregs(0xb0 + i, fmchip[0xb0 + i] & ~(1 << 5));	// Key off
-	// rePlayer begin: the song loops when all its channels have looped
-	chan_looped |= 1 << i;
-	// rePlayer end
+        // rePlayer begin: the song loops when all its channels have looped
+        chan_looped |= 1 << i;
+        // rePlayer end
 	continue;
       }
 

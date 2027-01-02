@@ -279,10 +279,10 @@ bool CcoktelPlayer::update()
 	// rePlayer begin: reset the songend as we want to get notified only once per loop
 	if (pos >= size)
 	{
-		// notify now only if the previous update didn't (rewind clears the songend)
-		bool notified = songend;
+        // notify now only if the previous update didn't (rewind clears the songend)
+        bool notified = songend;
 		rewind(0);
-		songend = !notified;
+        songend = !notified;
 	}
 	else
 		songend = false;

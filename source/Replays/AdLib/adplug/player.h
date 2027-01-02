@@ -47,6 +47,18 @@ public:
 	virtual void rewind(int subsong = -1) = 0;	// rewinds to specified subsong
 	virtual float getrefresh() = 0;			// returns needed timer refresh rate
 
+        // rePlayer begin: digital samples
+        // Adds the digital samples of a song, which can't be played by an OPL,
+        // to 16 bit PCM data. To be called after the OPL emulator has filled
+        // buf, with the same number of frames. The volume is 256 for the full
+        // scale; 128 is about as loud as a few voices of the OPL emulators.
+        // Returns false if there's nothing to add, as is the case for nearly
+        // all players.
+        virtual bool mixsamples(short *buf, unsigned long frames,
+                                unsigned long rate, bool stereo, int volume)
+          { return false; }
+        // rePlayer end
+
 /***** Informational methods *****/
 	unsigned long songlength(int subsong = -1);
 
@@ -79,37 +91,37 @@ public:
 	  { return std::string(); }
 
     // rePlayer begin: patterns display
-	struct PatternInfo
-	{
-		unsigned int	channels, rows;	// size of the current pattern
-		unsigned int	row;		// row being played
-		unsigned int	effects;	// number of effects per cell (0 to 2)
-		bool		volume;		// true when the cells have a volume
-	};
-	struct PatternCell
-	{
-		enum { None = -1, KeyOff = -2 };
-		enum EffectType { Other, Pitch, Volume, Global };
+        struct PatternInfo
+        {
+                unsigned int    channels, rows; // size of the current pattern
+                unsigned int    row;            // row being played
+                unsigned int    effects;        // number of effects per cell (0 to 2)
+                bool            volume;         // true when the cells have a volume
+        };
+        struct PatternCell
+        {
+                enum { None = -1, KeyOff = -2 };
+                enum EffectType { Other, Pitch, Volume, Global };
 
-		int		note = None;	// semitones from C-0
-		int		instrument = None;
-		int		volume = None;
-		struct
-		{
-			char		text[4] = {};	// empty when there is no effect
-			EffectType	type = Other;
-		} effects[2];
+                int             note = None;    // semitones from C-0
+                int             instrument = None;
+                int             volume = None;
+                struct
+                {
+                        char            text[4] = {};   // empty when there is no effect
+                        EffectType      type = Other;
+                } effects[2];
 
-		// types has one character per command: p(itch), v(olume), g(lobal) or anything else
-		void seteffect(int n, const char *types, unsigned int command, char letter, unsigned int param);
-		// 0-9 then A-Z
-		static char getletter(unsigned int command)
-		  { return char(command < 10 ? '0' + command : command < 36 ? 'A' + command - 10 : '?'); }
-	};
-	virtual bool getpatterninfo(PatternInfo &info)	// returns false when the player has no patterns
-	  { return false; }
-	virtual void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
-	  {}
+                // types has one character per command: p(itch), v(olume), g(lobal) or anything else
+                void seteffect(int n, const char *types, unsigned int command, char letter, unsigned int param);
+                // 0-9 then A-Z
+                static char getletter(unsigned int command)
+                  { return char(command < 10 ? '0' + command : command < 36 ? 'A' + command - 10 : '?'); }
+        };
+        virtual bool getpatterninfo(PatternInfo &info)  // returns false when the player has no patterns
+          { return false; }
+        virtual void getpatterncell(unsigned int row, unsigned int channel, PatternCell &cell)
+          {}
     // rePlayer end
 
     // rePlayer begin: save the factory player desc
