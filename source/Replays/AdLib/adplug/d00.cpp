@@ -283,6 +283,9 @@ bool Cd00Player::update()
       case 0xffff:		// jump to order
 	channel[c].seqend = 1;
 	if (!INDEX_OK(channel[c].order, channel[c].ordpos + 1)) continue;
+	// rePlayer begin: 2 is for looping, 1 is for stopped
+	channel[c].seqend = 2;
+	// rePlayer end
 	channel[c].ordpos = LE_WORD(&channel[c].order[channel[c].ordpos + 1]);
 	goto readorder;
       default:
@@ -469,8 +472,14 @@ bool Cd00Player::update()
   for(c=0;c<9;c++)
     if(channel[c].seqend)
       trackend++;
-  if(trackend == 9)
+  // rePlayer begin: restart the detection on the looping channels as we want to get notified only once per loop
+  if(trackend == 9) {
     songend = 1;
+    for(c=0;c<9;c++)
+      if(channel[c].seqend == 2)
+	channel[c].seqend = 0;
+  }
+  // rePlayer end
 
   return !songend;
 }

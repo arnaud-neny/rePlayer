@@ -207,7 +207,15 @@ bool CjbmPlayer::update()
 
     opl_noteonoff(c, &voice[c], !(voice[c].note & 0x80));
   }
-  return (!!voicemask);
+  // rePlayer begin: all the voices have looped, so restart the detection as we want to get notified only once per loop
+  if (!voicemask) {
+    for (c = 0; c < 11; c++)
+      if (voice[c].trkpos)
+	voicemask |= (1<<c);
+    return false;
+  }
+  return true;
+  // rePlayer end
 }
 
 void CjbmPlayer::rewind(int subsong)

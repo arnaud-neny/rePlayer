@@ -140,6 +140,9 @@ static unsigned char calc_volume(unsigned char ivol, unsigned char cvol, unsigne
 
 void CxadratPlayer::xadplayer_update()
 {
+  // rePlayer begin: jumps have to be checked against the order of the current row (another channel may have already changed it)
+  const int row_order_pos = rat.order_pos;
+  // rePlayer end
   unsigned char pattern = rat.order[rat.order_pos];
   if (pattern >= rat.hdr.numpat)
     goto bad_pattern;
@@ -241,7 +244,9 @@ void CxadratPlayer::xadplayer_update()
 
       case 0x02: // 0x02: Position Jump
         if (rat.channel[i].fxp < rat.hdr.order_end) {
-          if (rat.channel[i].fxp <= rat.order_pos) // jumpback?
+          // rePlayer begin: jumps have to be checked against the order of the current row
+          if (rat.channel[i].fxp <= row_order_pos) // jumpback?
+          // rePlayer end
             plr.looping = 1;
 
           rat.order_pos = rat.channel[i].fxp;

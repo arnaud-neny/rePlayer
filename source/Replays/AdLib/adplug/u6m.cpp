@@ -410,9 +410,20 @@ void Cu6mPlayer::command_loop()
   int command_nibble_hi;        // command byte, bits 4-7
   int command_nibble_lo;        // command byte, bite 0-3
   bool repeat_loop = true;      //
+  // rePlayer begin: the song can loop without any delay
+  unsigned int count = 0;
+  // rePlayer end
 
   do
     {
+      // rePlayer begin: the song can loop without any delay
+      if (++count > 0xffff)
+        {
+          songend = true;
+          break;
+        }
+      // rePlayer end
+
       // extract low and high command nibbles
       command_byte = read_song_byte();   // implicitly increments song_pos
       if (command_byte < 0)              // handle invalid position

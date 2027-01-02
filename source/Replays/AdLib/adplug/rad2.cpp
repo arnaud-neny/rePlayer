@@ -1066,10 +1066,14 @@ uint8_t *RADPlayer::GetTrack() {
 	if (Order < 128) {
 		int byte = Order >> 5;
 		uint32_t bit = uint32_t(1) << (Order & 31);
-		if (OrderMap[byte] & bit)
+		// rePlayer begin: restart the detection from the loop start as we want to get notified only once per loop
+		if (OrderMap[byte] & bit) {
 			Repeating = true;
-		else
-			OrderMap[byte] |= bit;
+			for (int i = 0; i < 4; i++)
+				OrderMap[i] = 0;
+		}
+		OrderMap[byte] |= bit;
+		// rePlayer end
 	}
 #endif
 

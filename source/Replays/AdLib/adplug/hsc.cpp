@@ -83,6 +83,7 @@ bool ChscPlayer::update()
 
   // rePlayer begin: reset the songend as we want to get notified only once per loop
   songend = 0;
+  unsigned char oldpos;
   // rePlayer end
 
   del--;                      // player speed handling
@@ -101,11 +102,19 @@ bool ChscPlayer::update()
     pattnr = song[songpos];
   } else
     if ((pattnr & 128) && (pattnr <= 0xb1)) { // goto pattern "nr"
+      // rePlayer begin: only backward jumps are loops
+      oldpos = songpos;
       songpos = song[songpos] & 127;
       pattpos = 0;
       pattnr = song[songpos];
-      songend = 1;
+      if (songpos <= oldpos)
+	songend = 1;
+      // rePlayer end
     }
+
+  // rePlayer begin: only backward jumps are loops
+  oldpos = songpos;
+  // rePlayer end
 
   // avoid reading outside valid "pattern" data, in case of double jump in the
   // song[] data, invalid song termination in song[0] etc. */
@@ -178,7 +187,9 @@ bool ChscPlayer::update()
       if (instr[inst][8] & 1)
 	opl->write(0x40 + op_table[chan], db | (instr[channel[chan].inst][3] & ~63));
       break;
-    case 0xd0: pattbreak++; songpos = eff_op; songend = 1; break;	// position jump
+    // rePlayer begin: only backward jumps are loops (checked after the pattern break)
+    case 0xd0: pattbreak++; songpos = eff_op; break;	// position jump
+    // rePlayer end
     case 0xf0:							// set speed
       speed = eff_op;
       del = ++speed;
@@ -227,8 +238,10 @@ skip_pattern_data:
     pattbreak=0;
     songpos++;
     songpos %= 50;
-    if(!songpos)
+    // rePlayer begin: only backward jumps are loops
+    if(songpos <= oldpos)
       songend = 1;
+    // rePlayer end
   } else {
     pattpos++;
     pattpos &= 63;		// advance in pattern data

@@ -168,8 +168,10 @@ void CxadhybridPlayer::xadplayer_update()
 			hyb.order_pos = event & 0xFF;
 			hyb.pattern_pos = 0x3F;
 
+			// rePlayer begin: jumpback is checked at the end of the pattern, when the next position is known
 			// jumpback ?
-			if (hyb.order_pos <= ordpos) plr.looping = 1;
+			//if (hyb.order_pos <= ordpos) plr.looping = 1;
+			// rePlayer end
 
 			break;
 
@@ -222,6 +224,10 @@ void CxadhybridPlayer::xadplayer_update()
 	{
 		hyb.pattern_pos = 0;
 		hyb.order_pos++;
+
+		// rePlayer begin: jumpback ? (position 0 is reached by jumping to 0xFF)
+		if (hyb.order_pos <= ordpos) plr.looping = 1;
+		// rePlayer end
 	}
 
 update_slides:

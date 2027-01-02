@@ -174,6 +174,13 @@ public:
 		return _channels[i].repeating;
 	}
 
+	// rePlayer begin: restart the loop detection
+	void resetRepeating() {
+		for (int i = 0; i < 10; i++)
+			_channels[i].repeating = false;
+	}
+	// rePlayer end
+
 private:
 	// These variables have not yet been named, but some of them are partly
 	// known nevertheless:
@@ -1532,6 +1539,9 @@ int AdLibDriver::update_setNoteSpacing(Channel &channel, const uint8 *values) {
 
 int AdLibDriver::update_jump(Channel &channel, const uint8 *values) {
 	int16 add = READ_LE_UINT16(values);
+	// rePlayer begin: version 1 uses absolute offsets, so the sign of add doesn't tell if this is a backward jump
+	const uint8 *jumpFrom = channel.dataptr;
+	// rePlayer end
 	// Safety check: ignore jump to invalid address
 	if (_version == 1)
 		channel.dataptr = checkDataOffset(_soundData, add - 191);
@@ -1544,7 +1554,9 @@ int AdLibDriver::update_jump(Channel &channel, const uint8 *values) {
 	}
 	if (_syncJumpMask & (1 << (&channel - _channels)))
 		channel.lock = true;
-	if (add < 0)
+	// rePlayer begin: version 1 uses absolute offsets, so the sign of add doesn't tell if this is a backward jump
+	if (_version == 1 ? channel.dataptr < jumpFrom : add < 0)
+	// rePlayer end
 		channel.repeating = true;
 	return 0;
 }
@@ -2942,6 +2954,10 @@ bool CadlPlayer::update() {
 	for (int i = 0; i < 10; i++)
 		if (_driver->isChannelPlaying(i) && !_driver->isChannelRepeating(i))
 			return true;
+
+	// rePlayer begin: all the channels have looped, so restart the detection as we want to get notified only once per loop
+	_driver->resetRepeating();
+	// rePlayer end
 
 	return false;
 }

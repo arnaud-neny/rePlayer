@@ -389,6 +389,9 @@ bool Cs3mPlayer::update()
 
   // play row
   bool pattbreak = false;
+  // rePlayer begin: jumps have to be checked against the order of the current row (another channel may have already changed it)
+  const unsigned char row_ord = ord;
+  // rePlayer end
   const unsigned char row = crow;	// fill row cache
   for (int chan = 0; chan < 32; chan++) {
     // resolve S3M -> AdLib channels
@@ -474,7 +477,9 @@ bool Cs3mPlayer::update()
       break;
 
     case 2:	// jump to order
-      if (info <= ord) songend = 1;
+      // rePlayer begin: jumps have to be checked against the order of the current row
+      if (info <= row_ord) songend = 1;
+      // rePlayer end
       ord = info;
       crow = 0;
       pattbreak = true;

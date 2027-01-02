@@ -845,6 +845,10 @@ bool CfmkPlayer::update()
 {
     if (m_song_end) return false;
 
+    // rePlayer begin: reset the m_song_loop as we want to get notified only once per loop
+    m_song_loop = 0;
+    // rePlayer end
+
     /* 5-tick flag rises when the counter wraps. */
     if (m_div5_count > 0) m_div5_count--;
     if (m_div5_count == 0) {
@@ -858,14 +862,26 @@ bool CfmkPlayer::update()
     if (m_speed_count > 0) m_speed_count--;
     if (m_speed_count == 0) {
         m_speed_count = m_speed;
+        // rePlayer begin: notify the backward jumps
+        m_row_order = m_pos_order;
+        // rePlayer end
         load_row_cells();
         handle_row();
         advance_row();
+        // rePlayer begin: a jump on the last row has priority over the end of the order list
+        for (int t = 0; t < (int)FMK_MAX_CH && m_song_end; t++) {
+            uint8_t opl_ch, is4op, is4op_main;
+            if (track_to_chan(t, &opl_ch, &is4op, &is4op_main) && m_ch[opl_ch].active && m_ch[opl_ch].cur_cmd == 2)
+                m_song_end = 0;
+        }
+        // rePlayer end
         if (m_song_end) return false;
     }
     handle_tick_effects();
     m_frame++;
-    return m_song_end ? false : true;
+    // rePlayer begin: notify the backward jumps
+    return m_song_end || m_song_loop ? false : true;
+    // rePlayer end
 }
 
 void CfmkPlayer::rewind(int)
@@ -1060,6 +1076,10 @@ void CfmkPlayer::handle_effect(int ci, uint8_t cmd, uint8_t info, uint8_t rowtic
             if (dest > 0xFE) dest = 0;
             if (c->info_was_zero) dest = 0;
             m_order_advance = 1;
+            // rePlayer begin: notify the backward jumps
+            if (dest <= m_row_order)
+                m_song_loop = 1;
+            // rePlayer end
             m_pos_order = dest;
             m_row = 0;
             if (dest < 255 && m_order[dest] < 0x40) {

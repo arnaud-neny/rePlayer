@@ -279,6 +279,9 @@ namespace rePlayer
             }
             else
             {
+                // the tick notifying the loop has been played, so its samples have to be rendered on the next call
+                if (m_isStuck == 0)
+                    remainingSamples = static_cast<uint32_t>(kSampleRate / m_player->getrefresh());
                 m_isStuck++;
                 m_hasEnded = m_isStuck > 1 || numSamples != maxSamples;
                 break;
@@ -438,14 +441,21 @@ namespace rePlayer
                 else
                 {
                     if (m_silent.isStuck == 1)
+                    {
                         m_silent.player->rewind(m_subsongIndex);
+                        m_silent.isStuck++;
+                    }
                     else if (m_silent.isStuck > 1)
 					{
 						m_silent.isStuck = 0;
                         break;
 					}
                     else
+                    {
+                        // same as Render: the tick notifying the loop has its own duration
+                        remainingSamples = static_cast<uint32_t>(kSampleRate / m_silent.player->getrefresh());
                         m_silent.isStuck++;
+                    }
                 }
             }
             m_silent.remainingSamples = remainingSamples;

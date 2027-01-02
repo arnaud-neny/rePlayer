@@ -975,9 +975,13 @@ bool CwmPlayer::update()
     for (int i = 0; i < WM_NCHANNELS; i++)
         if ((chan[i].flags & 0x80) && !chan[i].looped) { allLooped = false; break; }
 
+    // rePlayer begin: restart the detection as we want to get notified only once per loop
     if (allLooped || ++tickCount > 2000000UL) {
-        songEnded = true;
+        for (int i = 0; i < WM_NCHANNELS; i++)
+            chan[i].looped = false;
+        tickCount = 0;
         return false;
     }
+    // rePlayer end
     return true;
 }

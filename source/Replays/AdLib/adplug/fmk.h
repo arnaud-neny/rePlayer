@@ -214,6 +214,11 @@ private:
     void handle_effect(int ci, uint8_t cmd, uint8_t info, uint8_t rowtick);
     void select_order();
     void advance_row();
+
+    // rePlayer begin: notify the backward jumps
+    uint8_t   m_song_loop = 0;
+    int       m_row_order = 0;	// order of the row being played
+    // rePlayer end
 };
 
 #endif

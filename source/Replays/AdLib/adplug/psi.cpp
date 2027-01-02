@@ -137,8 +137,10 @@ void CxadpsiPlayer::xadplayer_update()
 
       // set sequence loop flag
       psi.looping |= 1 << i;
+      // rePlayer begin: module loop is checked once all the channels are processed
       // module loop (all flags set)?
-      plr.looping = psi.looping == (1 << psi.nchannels) - 1;
+      //plr.looping = psi.looping == (1 << psi.nchannels) - 1;
+      // rePlayer end
     }
 
     // new note delay?
@@ -166,6 +168,13 @@ void CxadpsiPlayer::xadplayer_update()
     opl_write(0xA0 + i, note.lo);
     opl_write(0xB0 + i, note.hi + ((event & 0xF0) >> 2));
   }
+
+  // rePlayer begin: module loop (all flags set)? Then restart the detection as we want to get notified only once per loop
+  if (psi.looping == (1 << psi.nchannels) - 1) {
+    plr.looping = 1;
+    psi.looping = 0;
+  }
+  // rePlayer end
 }
 
 float CxadpsiPlayer::xadplayer_getrefresh()

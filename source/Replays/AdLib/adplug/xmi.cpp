@@ -1433,6 +1433,13 @@ uint32_t CxmiPlayer::xmidi32_XMIDI_control(uint32_t log_chan, uint32_t ctrl, uin
         }
         if (slot == 0) return 3;
         slot--;
+        // rePlayer begin: a count of 0 is an infinite loop (leave it when there is no delay inside, as we would be stuck)
+        if (seq.FOR_loop_cnt[slot] == 0 && !songend) {
+            songend = true;
+            seq.EVNT_ptr = seq.FOR_ptrs[slot];
+            return 3;
+        }
+        // rePlayer end
         seq.FOR_loop_cnt[slot]--;
         if (seq.FOR_loop_cnt[slot] <= 0) {
             seq.FOR_loop_cnt[slot] = -1;
@@ -1716,6 +1723,10 @@ bool CxmiPlayer::update() {
     if (cur_track < 0 || cur_track >= num_tracks) return false;
     if (seq.status != SEQ_PLAYING) return false;
 
+    // rePlayer begin: reset the songend as we want to get notified only once per loop
+    songend = false;
+    // rePlayer end
+
     /* process note queue */
     if (seq.note_count != 0) {
         for (int ns = 0; ns < XMI_MAX_NOTES; ns++) {
@@ -1848,7 +1859,9 @@ check_beat:
         }
     }
 
-    return true;
+    // rePlayer begin: notify the infinite loops
+    return !songend;
+    // rePlayer end
 }
 
 void CxmiPlayer::rewind(int subsong) {

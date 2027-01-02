@@ -198,6 +198,9 @@ bool CmodPlayer::update()
 
   // arrangement handling
   if(!resolve_order()) return !songend;
+  // rePlayer begin: jumps have to be checked against the order of the current row (another channel may have already changed it)
+  const unsigned long row_ord = ord;
+  // rePlayer end
   pattnr = order[ord];
   if(pattnr >= npats) {	// order references a pattern that was never allocated
     songend = 1;
@@ -303,7 +306,9 @@ bool CmodPlayer::update()
     case 11: // position jump
       pattbreak = 1;
       rw = 0;
-      if (info <= ord) songend = 1;
+      // rePlayer begin: jumps have to be checked against the order of the current row
+      if (info <= row_ord) songend = 1;
+      // rePlayer end
       ord = info;
       break;
 

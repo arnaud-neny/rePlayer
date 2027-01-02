@@ -299,6 +299,9 @@ private:
 
     /* sequence state (current playing track) */
     struct xmi_sequence seq;
+    // rePlayer begin: notify the infinite loops
+    bool songend = false;
+    // rePlayer end
     int current_chip;
     static const uint8_t dummy_2op[14];
 };

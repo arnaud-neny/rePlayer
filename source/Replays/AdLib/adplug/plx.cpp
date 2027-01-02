@@ -148,7 +148,9 @@ bool CplxPlayer::update()
       if(flags == 0) {			// Reset channel / song end
 	chan_offset[i] = chan_start_offset[i];
 	setregs(0xb0 + i, fmchip[0xb0 + i] & ~(1 << 5));	// Key off
-	endsong = true;
+	// rePlayer begin: the song loops when all its channels have looped
+	chan_looped |= 1 << i;
+	// rePlayer end
 	continue;
       }
 
@@ -225,6 +227,15 @@ bool CplxPlayer::update()
     chan_offset[i] = song->pos();
   }
 
+  // rePlayer begin: the song loops when all its channels have looped, and we want to get notified only once per loop
+  endsong = true;
+  for(int i = 0; i < 9; i++)
+    if(chan_offset[i] != 0 && !(chan_looped & (1 << i)))
+      endsong = false;
+  if(endsong)
+    chan_looped = 0;
+  // rePlayer end
+
   songpos++;
   return !endsong;
 }
@@ -250,6 +261,9 @@ void CplxPlayer::rewind(int subsong)
   }
 
   songpos = 0;
+  // rePlayer begin: channels which have looped since the last notification
+  chan_looped = 0;
+  // rePlayer end
 }
 
 /*** private methods *************************************/

@@ -265,6 +265,9 @@ bool CldsPlayer::update()
 	      case 0xfa:
 		vbreak = true;
 		jumppos = (posplay + 1) & maxpos;
+		// rePlayer begin: the position list wrapped
+		if(jumppos <= posplay) songlooped = true;
+		// rePlayer end
 		break;
 	      case 0xf9:
 		vbreak = true;

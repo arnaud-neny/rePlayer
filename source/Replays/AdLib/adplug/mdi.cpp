@@ -322,6 +322,13 @@ bool CmdiPlayer::update()
 			}
 			else break;
 		}
+		// rePlayer begin: the data can also end with a delay
+		if (pos >= size)
+		{
+			pos = 0;
+			songend = true;
+		}
+		// rePlayer end
 	}
 	return !songend;
 }

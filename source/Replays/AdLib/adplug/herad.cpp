@@ -647,6 +647,9 @@ void CheradPlayer::rewind(int subsong)
 	total_ticks = 0;
 	loop_pos = ~0;
 	loop_times = 1;
+	// rePlayer begin: HERAD_USE_LOOPING may jump before the loop start has been saved
+	memset(loop_data, 0, sizeof(loop_data));
+	// rePlayer end
 
 	for (int i = 0; i < nTracks; i++)
 	{
@@ -1275,14 +1278,22 @@ bool CheradPlayer::update()
 		wTime = wTime + wSpeed;
 		processEvents();
 	}
-    // rePlayer begin: reset the songend as we want to get notified only once per loop, but notify at least once
+	// rePlayer begin: reset the songend as we want to get notified only once per loop, but keep it when there is nothing left to play
 	if (songend)
-    {
-        songend = false;
-		loop_times = 1;
+	{
+		// all the loops have been played and processEvents will start them again
+		bool isLooping = wLoopCount > 1 && wLoopStart && wLoopEnd && (ticks_pos == total_ticks || (ticks_pos % HERAD_MEASURE_TICKS == 0 && ticks_pos / HERAD_MEASURE_TICKS + 1 == wLoopEnd));
+		// or the tracks are already back to the loop start
+		for (int i = 0; i < nTracks && !isLooping; i++)
+			isLooping = track[i].pos < track[i].size;
+		if (isLooping)
+		{
+			songend = false;
+			loop_times = 1;
+		}
 		return false;
-    }
-    // rePlayer end
+	}
+	// rePlayer end
 
 	return !songend;
 }

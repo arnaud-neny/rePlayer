@@ -83,8 +83,8 @@ Ca2mv2Player::~Ca2mv2Player()
 
 bool Ca2mv2Player::update()
 {
-    // rePlayer begin: reset the songend as we want to get notified only once per loop
-    songend = false;
+    // rePlayer begin: reset the songend as we want to get notified only once per loop (unless the song is stopped for good)
+    songend = play_status == isStopped;
     // rePlayer end
 
     newtimer();
@@ -3032,6 +3032,10 @@ void Ca2mv2Player::update_song_position()
                 int new_order = current_order < 0x7f ? current_order + 1 : 0;
                 uint8_t old_order = current_order;
                 set_current_order(new_order);
+                // rePlayer begin: the order list wrapped without any jump
+                if (current_order <= old_order)
+                    songend = true;
+                // rePlayer end
                 /* Reset global volume when jumping back to the start order (order 0)
                     adt2play doesn't do it, but mmori.a2m has global volume fade at the end */
                 if (current_order == 0 && old_order != 0) {

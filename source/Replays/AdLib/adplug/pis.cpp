@@ -445,6 +445,9 @@ void CpisPlayer::replay_handle_speed(int v, PisRowUnpacked *r) {
         replay_state.speed = EFFECT_LO(r);
     } else {
         is_playing = 0;
+        // rePlayer begin: the song is stopped for good
+        replay_state.speed = 0;
+        // rePlayer end
     }
 }
 
@@ -522,8 +525,15 @@ void CpisPlayer::unpack_row() {
 
 void CpisPlayer::advance_row() {
     if (replay_state.position_jump >= 0) {
+        // rePlayer begin: only backward jumps are loops, and jumping after the end restarts the song
+        if (replay_state.position_jump >= module.length) {
+            replay_state.position_jump = 0;
+        }
+        if (replay_state.position_jump <= replay_state.position) {
+            is_playing = 0;
+        }
         replay_state.position = replay_state.position_jump;
-        is_playing = 0; // Treat pattern jump as stop
+        // rePlayer end
 
         if (replay_state.pattern_break == PIS_NONE) {
             //
@@ -702,8 +712,8 @@ bool CpisPlayer::load(const std::string &filename, const CFileProvider &fp) {
 }
 
 bool CpisPlayer::update() {
-    // rePlayer begin: reset the is_playing as we want to get notified only once per loop
-    is_playing = 1;
+    // rePlayer begin: reset the is_playing as we want to get notified only once per loop (unless the song is stopped for good)
+    is_playing = replay_state.speed != 0;
     // rePlayer end
     replay_frame_routine();
 
